@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-11-22-b38">
+<meta name="smb-build" content="2026-12-01-b39">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -3238,14 +3238,19 @@ async function start(){
   /* Poll only while a capped activity is actively running. Switching/stopping/logging out
      also performs a catch-up check, so this catches threshold crossings without sending
      four backend requests per minute throughout the entire shift. */
-  setInterval(()=>{ if(curShift&&curEntry&&Number(allowance[curEntry.activity]||0)>0) syncOverbreakAlerts(curShift.id); },60000); // egress: was 15s — alerts may now land up to 1 min after the cap
+  let obBucket=''; setInterval(()=>{ if(!(curShift&&curEntry)) return; const cap=Number(allowance[curEntry.activity]||0); if(!(cap>0)) return;
+    /* log saver (2026-12-01): check at 3 min, at cap+3, then every 5 min — not every minute of every break.
+       Switch/stop/logout still run a final catch-up check, and the server de-dupes alerts. */
+    const el=Math.floor((Date.now()-new Date(curEntry.started_at).getTime())/60000); if(el<3) return;
+    const b=curEntry.id+':'+(el<cap+3?'a'+Math.floor((el-3)/5):'b'+Math.floor((el-cap-3)/5));
+    if(b!==obBucket){ obBucket=b; syncOverbreakAlerts(curShift.id); } },60000); // egress: was 15s — alerts may now land up to 1 min after the cap
   // Live Status: admins auto-refresh every 5 min (visible tab only); staff viewers refresh manually.
   // Was every 60s for everyone — that one poll was ~90% of the Supabase egress (Rendy 2026-11-22).
   setInterval(()=>{ if(!document.hidden&&typeof me!=="undefined"&&me&&iAmLiveStatusAdmin()&&!lsWeekendPaused()&&document.getElementById('v-status').classList.contains('hide')===false&&lsAgeSec()>=LS_AUTO_SEC-5) loadRoster(true); },30000);
   setInterval(lsPaintBar,1000); // DOM only — no network
   setInterval(()=>{ if(me&&document.getElementById('v-dash').classList.contains('hide')===false) renderPayPeriod(); },300000);
   await refreshNotifications(true);
-  setInterval(refreshNotifications,60000);
+  setInterval(refreshNotifications,300000) /* timer-only mode 2026-12-01: was 60s */;
   window.TeamCal?.start();
   window.Bulletin?.onStart();
   window.TsAck?.onStart();
@@ -3258,9 +3263,12 @@ async function start(){
 let notifications=[];
 /* Usage saver: skipped while the tab is hidden; between full reloads (every 10 min) only rows newer
    than the newest one we have are fetched — usually an empty reply instead of 30 rows a minute. */
-let notifFullAt=0;
+let notifFullAt=0, notifAt=0;
 async function refreshNotifications(force){
   if(force!==true&&document.hidden)return;
+  /* timer-only mode (2026-12-01): automatic refreshes (timer, tab focus) at most every 5 min — staff alt-tab all night */
+  if(force!==true&&Date.now()-notifAt<5*60000)return;
+  notifAt=Date.now();
   const full=force===true||!notifications.length||Date.now()-notifFullAt>10*60000;
   let q=sb.from('in_app_notifications').select('*').order('created_at',{ascending:false}).limit(30);
   if(!full)q=q.gt('created_at',notifications[0].created_at);
@@ -9315,7 +9323,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     if(!me||isAdm()) return;
     setupMiniLayout();
     await refresh();
-    if(!pollTimer) pollTimer=setInterval(()=>{ if(me&&!isAdm()&&!document.hidden) refresh(); },300000);
+    if(!pollTimer) pollTimer=setInterval(()=>{ if(me&&!isAdm()&&!document.hidden) refresh(); },1800000); // timer-only mode 2026-12-01: was 5 min
   }
   window.Bulletin={load,paintBadge,onStart,refresh,_miniPosts:miniPosts,_state:()=>({posts,reads,loadedOk,setupMissing}),_audienceStaff:audienceStaff,_popupQueue:popupQueue};
 })();
@@ -12079,7 +12087,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
   async function check(){
     if(!isStaff()||!curShift||!curEntry){ if($('breakNudge').style.display!=='none')hide(); return; }
     if(curEntry.activity.includes('Break')){ if($('breakNudge').style.display!=='none')hide(); return; }
-    if(Date.now()-esAt>5*60000){ try{ const r=await todaysEntries(); setEntries(r.entries); }catch(_){ esAt=Date.now(); } }
+    if(!document.hidden&&Date.now()-esAt>15*60000){ try{ /* log saver 2026-12-01: was 5 min, also while hidden */ const r=await todaysEntries(); setEntries(r.entries); }catch(_){ esAt=Date.now(); } }
     const w=workedMin(); if(!w||w.min<LIMIT_MIN)return;
     if($('breakNudge').style.display!=='none')return;
     let due=LIMIT_MIN; try{ due=Number(sessionStorage.getItem(key(w.anchor)))||LIMIT_MIN; }catch(_){}
@@ -12715,7 +12723,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     if(!me) return;
     if(isAdm()){ addDmButton(); return; }
     loadMine();
-    setInterval(()=>{ if(!document.hidden) loadMine(); },15*60000);
+    setInterval(()=>{ if(!document.hidden) loadMine(); },60*60000) /* timer-only mode 2026-12-01: was 15 min; weekly ratings rarely change mid-shift */;
   }
   window.TsAck={onStart,loadMine,cell,afterLedger,_state:()=>({mine,mineCalc,ledgerAcks})};
 })();
@@ -12765,7 +12773,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
   async function liveBuild(timeoutMs){
     const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(),timeoutMs||8000);
     try{
-      const r=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store',signal:ctl.signal});
+      const r=await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store',signal:ctl.signal,headers:{Range:'bytes=0-4095'}}); // build meta is in the first few bytes
       if(!r.ok) return null;
       const txt=await r.text(); const m=txt.match(/<meta name="smb-build" content="([^"]+)"/);
       return m?m[1]:null;
@@ -12785,7 +12793,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
   }
   async function checkVersion(force){
     if(!BUILD) return;
-    if(!force&&Date.now()-lastCheck<120000) return;
+    if(!force&&Date.now()-lastCheck<30*60000) return; // timer-only mode 2026-12-01: was 2 min (each check downloaded the whole 1.3 MB page)
     lastCheck=Date.now();
     const live=await liveBuild();
     if(!live||live===BUILD) return;
@@ -12803,7 +12811,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     alert('The portal was just updated. The page will reload now. Then tap Log in again.');
     location.reload(); return true;
   };
-  setInterval(()=>checkVersion(true),10*60000);
+  setInterval(()=>checkVersion(true),30*60000); // was 10 min
   document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='visible') checkVersion(false); });
   window.addEventListener('focus',()=>checkVersion(false));
   setTimeout(()=>checkVersion(true),60000);
@@ -15143,10 +15151,10 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
         history.replaceState(null,'',location.pathname+location.search);
         if(isAdmin()){ setTimeout(()=>{ go('v-teamcal'); if(h==='#calendar-connected') toast('Google Calendar connected','Everything will now show on the SMB VS Team calendar on your phone. First sync runs in a few seconds.','#3FBFAE'); else toast('Google connect failed',decodeURIComponent(h.split('error=')[1]||''),'#E2685F'); },300); }
       }
-      loadSoon(); setInterval(()=>{ if(!document.hidden) loadSoon(); },10*60000); document.addEventListener('visibilitychange',()=>{ if(!document.hidden) loadSoon(); }); // egress: was every 3 min, even in hidden tabs
+      loadSoon(); let soonAt=Date.now(); setInterval(()=>{ if(!document.hidden){ soonAt=Date.now(); loadSoon(); } },30*60000); document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&Date.now()-soonAt>30*60000){ soonAt=Date.now(); loadSoon(); } }); /* timer-only mode 2026-12-01: was 10 min + every tab focus; 15/60-min reminders still fire from the loaded list */ // egress: was every 3 min, even in hidden tabs
       setInterval(()=>{ checkSoon(); watchBell(); },20000);
       setTimeout(()=>{ checkSoon(); watchBell(); },4000);
-      setInterval(()=>{ if(!document.hidden&&S.view&&!document.getElementById(S.view)?.classList.contains('hide')&&!document.getElementById('tcModal')) load(); },120000);
+      setInterval(()=>{ if(!document.hidden&&S.view&&!document.getElementById(S.view)?.classList.contains('hide')&&!document.getElementById('tcModal')) load(); },300000); // timer-only mode 2026-12-01: was 2 min
       try{ if(window.Notification&&Notification.permission==='default'&&!isAdmin()) document.addEventListener('click',()=>Notification.requestPermission().catch(()=>{}),{once:true}); }catch(_){}
     },
     reload(){ loadSoon(); if(S.view) load(); }
