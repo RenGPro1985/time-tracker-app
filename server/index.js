@@ -253,10 +253,20 @@ function slackPayload(title, fields, context, reason='', reasonLabel='Reason / n
   const fallback=fields.map(([k,v])=>`${k}: ${v}`).join(' | ');
   return {text:safeSlack(`${title} — ${fallback}`,2500),blocks};
 }
+const clientNameCache=new Map(); // log saver 2026-12-01: client names rarely change; cache 10 min
 async function clientName(clientId){
   if(!clientId) return 'Unassigned';
+  const hit=clientNameCache.get(String(clientId)); if(hit&&Date.now()-hit.at<600000) return hit.name;
   const {data}=await admin.from('clients').select('name').eq('id',clientId).maybeSingle();
-  return data?.name || 'Unassigned';
+  const name=data?.name || 'Unassigned'; clientNameCache.set(String(clientId),{name,at:Date.now()});
+  return name;
+}
+let breakAllowCache=null; // log saver 2026-12-01: break allowance setting cached 60s (overbreak checks)
+async function breakAllowanceSetting(){
+  if(breakAllowCache&&Date.now()-breakAllowCache.at<60000) return {data:breakAllowCache.data,error:null};
+  const r=await admin.from('settings').select('value').eq('key','break_allowance_minutes').maybeSingle();
+  if(!r.error) breakAllowCache={data:r.data,at:Date.now()};
+  return r;
 }
 async function postSlackWebhook(url,payload){
   if(!url) throw new Error('Slack webhook is not configured on Render.');
@@ -500,7 +510,7 @@ app.post('/api/slack/overbreaks', async (req, res) => {
     if(shiftErr||!shift) return res.status(404).json({error:'Shift not found.'});
     if(shift.staff_id!==caller.user.id) return res.status(403).json({error:'You can only check your own shift.'});
     const [{data:setting,error:setErr},{data:entries,error:entryErr}]=await Promise.all([
-      admin.from('settings').select('value').eq('key','break_allowance_minutes').maybeSingle(),
+      breakAllowanceSetting(),
       admin.from('entries').select('activity, started_at, ended_at').eq('shift_id',shiftId).in('activity',BREAK_ACTIVITIES)
     ]);
     if(setErr||entryErr) throw setErr||entryErr;

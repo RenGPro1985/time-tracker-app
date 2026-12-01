@@ -511,17 +511,18 @@ export function registerCalendar(ctx) {
     const key = from + '|' + to, hit = feedCache.get(key);
     if (hit && Date.now() - hit.at < FEED_TTL_MS) return hit.val;
     const p = (async () => {
-      const [evQ, staffQ, clientsQ, leaveQ, linkQ] = await Promise.all([
+      const [evQ, staffQ, clientsQ, leaveQ, linkQ, pendQ] = await Promise.all([
         admin.from('calendar_events').select('*').is('cancelled_at', null).lt('start_at', toTs).gt('end_at', fromTs).order('start_at').limit(1500),
         admin.from('staff').select('id, full_name, client_id, role, birth_date, hire_date').eq('active', true).order('full_name'),
         admin.from('clients').select('id, name, timezone'),
         admin.from('leave_days').select('request_id, staff_id, date, type').in('type', LEAVE_TYPES).gte('date', from).lte('date', to).limit(5000),
-        admin.from('google_calendar_link').select('account_email, refresh_token, last_sync_at, last_error').eq('id', 1).maybeSingle()
+        admin.from('google_calendar_link').select('account_email, refresh_token, last_sync_at, last_error').eq('id', 1).maybeSingle(),
+        admin.from('requests').select('id, staff_id, type, start_date, end_date, reason, status, created_at').eq('status', 'pending').in('type', LEAVE_TYPES).lte('start_date', to).gte('end_date', from).limit(500)
       ]);
       for (const q of [evQ, staffQ, clientsQ, leaveQ]) if (q.error) throw q.error;
       const evs = evQ.data || [];
       const rsvpQ = evs.length ? await admin.from('calendar_rsvps').select('event_id, staff_id, status').in('event_id', evs.map(e => e.id)) : { data: [] };
-      return { evQ, staffQ, clientsQ, leaveQ, linkQ, rsvpQ };
+      return { evQ, staffQ, clientsQ, leaveQ, linkQ, rsvpQ, pendQ };
     })();
     feedCache.set(key, { at: Date.now(), val: p });
     p.catch(() => feedCache.delete(key));
@@ -532,14 +533,15 @@ export function registerCalendar(ctx) {
   app.get('/api/calendar/feed', async (req, res) => {
     try {
       const u = await requireActiveUser(req, res); if (!u) return;
-      const { data: meRow } = await admin.from('staff').select('id, full_name, role, client_id').eq('id', u.row.id).single();
+      const meRow = u.row; // log saver 2026-12-01: verifyCaller already loaded id/full_name/role/client_id (was 1 extra staff read per feed call)
       const isAdmin = meRow?.role === 'admin', myId = String(meRow.id);
       const from = String(req.query.from || ''), to = String(req.query.to || '');
       if (!isoDateRe.test(from) || !isoDateRe.test(to) || to < from || (new Date(to) - new Date(from)) > 120 * 86400000) return res.status(400).json({ error: 'from/to must be dates up to 120 days apart.' });
       const fromTs = phMidnight(from).toISOString(), toTs = phMidnight(addDays(to, 1)).toISOString();
       // egress: the shared parts are cached ~2 min per date window, so 25 staff polling = 1 set of Supabase reads, not 25
       const shared = await feedShared(from, to, fromTs, toTs);
-      const pendQ = await (() => { let q = admin.from('requests').select('id, staff_id, type, start_date, end_date, reason, status, created_at').eq('status', 'pending').in('type', LEAVE_TYPES).lte('start_date', to).gte('end_date', from).limit(500); if (!isAdmin) q = q.eq('staff_id', myId); return q; })();
+      // log saver 2026-12-01: pending leave comes from the shared ~2 min cache, filtered per viewer here
+      const pendQ = shared.pendQ.error ? shared.pendQ : { data: (shared.pendQ.data || []).filter(p => isAdmin || String(p.staff_id) === myId) };
       const { evQ, staffQ, clientsQ, leaveQ, linkQ, rsvpQ } = shared;
       for (const q of [evQ, staffQ, clientsQ, leaveQ, pendQ]) if (q.error) throw q.error;
       const evs = evQ.data || [];
