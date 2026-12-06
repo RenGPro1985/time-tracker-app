@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-06-b44">
+<meta name="smb-build" content="2026-12-06-b45">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -2620,7 +2620,26 @@ async function fetchScheduledAdvances(cutoffIso,staffIds){
 async function fetchAdjustmentsForCutoff(cutoffIso,staffIds){
   const {data,error}=await sb.rpc('adjustments_for_cutoff',{p_cutoff_date:cutoffIso,p_staff_ids:staffIds&&staffIds.length?staffIds:null});
   if(error){ if(!isMissingTableError(error)) console.warn('adjustments_for_cutoff:',error.message); LedgerLoadGuard.fail('PHP adjustments',error.message); return []; }
-  return data||[];
+  let tu=[];try{tu=await yebTrueupAdjustments(sb,cutoffIso,staffIds);}catch(e){LedgerLoadGuard.fail('Year End Bonus true-up',e.message);}
+  return mergeAdjustmentRows(data||[],tu);
+}
+/* Year End Bonus true-up → Ledger "Adjustments" [Sir Rendy 2026-12-06]
+   yeb_published.trueup_amount is from the staff's side (final − paid): negative = they owe, positive = we owe them.
+   The Ledger "Adjustments" field is a DEDUCTION, so it is added as −trueup_amount on yeb_published.trueup_cutoff.
+   Automatic: the YTD report writes the true-up once data reaches Dec 31 (see YEBAdmin.syncTrueups). */
+async function yebTrueupAdjustments(client,cutoffIso,staffIds){
+  let q=client.from('yeb_published').select('staff_id,trueup_amount').eq('trueup_cutoff',cutoffIso).not('trueup_amount','is',null);
+  if(staffIds&&staffIds.length)q=q.in('staff_id',staffIds);
+  const {data,error}=await q;
+  if(error){ if(/yeb_published|trueup|does not exist|schema cache/i.test(error.message||''))return []; throw new Error(error.message); }
+  return (data||[]).filter(r=>Math.abs(Number(r.trueup_amount)||0)>0.004).map(r=>({staff_id:r.staff_id,amount:-Number(r.trueup_amount),_yeb:Number(r.trueup_amount)}));
+}
+function mergeAdjustmentRows(base,extra){
+  window.__yebTrueupByStaff=Object.fromEntries((extra||[]).map(t=>[t.staff_id,t._yeb]));
+  if(!extra||!extra.length)return base;
+  const by={};(base||[]).forEach(a=>{by[a.staff_id]={...a,amount:Number(a.amount)||0};});
+  extra.forEach(t=>{const cur=by[t.staff_id]||{staff_id:t.staff_id,amount:0};cur.amount=Math.round((Number(cur.amount)+Number(t.amount))*100)/100;cur.yeb_trueup=t._yeb;by[t.staff_id]=cur;});
+  return Object.values(by);
 }
 async function fetchPaidCutoffs(cutoffIso,staffIds){
   let q=sb.from('paid_cutoffs').select('*').eq('cutoff_date',cutoffIso);
@@ -2857,6 +2876,11 @@ function extraCellHtmlBase(r,fieldKey,v){
   // was actually confirmed/paid, so the UI stops implying it still can.
   const rb=(fieldKey==='reimbursable_expenses'&&!r.frozen&&r.reimb>0)?r.reimb:0;
   const rbNote=rb?`<span class="rf-reimb-note" title="Approved Reimbursement requests for this payout">incl. 🧾 ₱${rb.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</span>`:'';
+  /* YEB true-up note on Adjustments [2026-12-06] */
+  if(fieldKey==='adjustments'&&!r.frozen&&window.__yebTrueupByStaff&&window.__yebTrueupByStaff[r.staffId]!=null){
+    const t=Number(window.__yebTrueupByStaff[r.staffId]),amt=Math.abs(t).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+    return `<td class="num mono" title="Automatic Year End Bonus true-up (final − paid on payout day). Negative = deducted. Other adjustments: ₱${(v+t).toFixed(2)}">${v.toFixed(2)}<span class="rf-reimb-note">incl. 🎄 YEB true-up ${t<0?'−':'+'}₱${amt}</span></td>`;
+  }
   /* b33: game wins on Incentive/Contest Award — note + hover breakdown; input keeps only the manual base */
   if(fieldKey==='incentive_award'&&!r.frozen&&r.ga>0){
     const ttl=escapeHtml(window.GameAwards?GameAwards.ledgerTitle(r.gaLines,v-r.ga):'');
@@ -6338,7 +6362,8 @@ $('portalUpBtn').onclick = async () => {
       p_staff_ids: staffIds && staffIds.length ? staffIds : null,
     });
     if (error) throw new Error(`adjustments_for_cutoff: ${error.message}`);
-    return data || [];
+    const tu = typeof yebTrueupAdjustments === 'function' ? await yebTrueupAdjustments(sb, cutoffIso, staffIds) : [];
+    return typeof mergeAdjustmentRows === 'function' ? mergeAdjustmentRows(data || [], tu) : (data || []);
   }
   async function fetchFxRateStrict(sb, cutoffIso) {
     const { data, error } = await sb.from('fx_rates').select('*').eq('cutoff_date', cutoffIso).maybeSingle();
@@ -8088,10 +8113,37 @@ const C13=(function(){
     const fmtTime=iso=>iso?new Date(iso).toLocaleString('en-US',{timeZone:'Asia/Manila',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' PHT':'—';
     async function load(y,force){
       year=y;if(!force&&loadedFor===y){paint();return;}
-      const {data,error}=await sb.from('yeb_published').select('staff_id,visible,paid_amount,paid_on,published_at,forecast_bonus,as_of').eq('calendar_year',y);
+      const {data,error}=await sb.from('yeb_published').select('staff_id,visible,paid_amount,paid_on,published_at,forecast_bonus,as_of,trueup_amount,trueup_cutoff').eq('calendar_year',y);
       missing=!!error;map=new Map((data||[]).map(r=>[r.staff_id,r]));loadedFor=y;
       if(error)console.warn('yeb_published:',error.message);
       paint();if(ytdCurrentYear===y)ytdApplyClientFilter();
+      if(!error&&!force)syncTrueups();
+    }
+    /* Automatic January true-up [Sir Rendy 2026-12-06]: once this report's data reaches Dec 31, every staff member
+       with a recorded payout gets final numbers + trueup_amount (final − paid) on the next payout cutoff (normally
+       Jan 15). The Ledger adds it to "Adjustments" automatically. A cutoff that has already passed is never changed. */
+    async function syncTrueups(){
+      if(busy||ytdCurrentYear!==year||!ytdYearComplete(year))return;
+      const today=phDate(new Date()),firstCut=nextCutoffOnOrAfter(today>`${year+1}-01-01`?today:`${year+1}-01-01`);
+      const byId=new Map((ytdComputedRows||[]).map(r=>[r.staff.id,r]));
+      const updates=[];
+      map.forEach((pub,id)=>{
+        if(pub.paid_amount==null)return;const r=byId.get(id);if(!r||r.lessAbsences===null)return;
+        if(pub.trueup_cutoff&&pub.trueup_cutoff<today)return; // that payout has passed: locked
+        const tu=Math.round((r.lessAbsences-Number(pub.paid_amount))*100)/100,cut=pub.trueup_cutoff||firstCut;
+        if(pub.trueup_amount!=null&&Math.abs(Number(pub.trueup_amount)-tu)<0.005&&pub.as_of===ytdCurrentRange.end)return;
+        const segs=(r.basePaySegments||[]).filter(x=>x.days>0);
+        updates.push({id,patch:{as_of:ytdCurrentRange.end,monthly_base_pay:Math.round((r.monthlyBasePay||0)*100)/100,
+          base_pay_note:segs.length>1?'weighted avg · '+segs.map(x=>`₱${Number(x.rate).toLocaleString('en-PH')} × ${x.days}d`).join(' / '):'current rate',
+          eligible_earnings:r.eligibleEarnings,year_end_bonus:r.bonus,pa_days:r.pa,out_days:r.out,absence_deduction:r.absenceDeduction,
+          less_absences:r.lessAbsences,forecast_add:0,forecast_bonus:r.lessAbsences,trueup_amount:tu,trueup_cutoff:cut,trueup_set_at:new Date().toISOString()}});
+      });
+      if(!updates.length)return;
+      busy=true;
+      try{for(const u of updates){const {error}=await sb.from('yeb_published').update(u.patch).eq('staff_id',u.id).eq('calendar_year',year);if(error)throw error;}}
+      catch(e){console.warn('YEB true-up sync:',e.message);alert('Year End Bonus true-up could not be saved: '+e.message);}
+      finally{busy=false;}
+      await load(year,true);
     }
     const row=id=>map.get(id)||null;
     const anyPaid=()=>[...map.values()].some(r=>r.paid_amount!=null);
@@ -8102,6 +8154,8 @@ const C13=(function(){
       const rows=[...map.values()],vis=rows.length&&rows.every(r=>r.visible),some=rows.some(r=>r.visible),last=rows.reduce((m,r)=>r.published_at>m?r.published_at:m,''),paid=rows.filter(r=>r.paid_amount!=null).length,pd=fmtNice(ytdPayoutDate(year));
       bar.innerHTML=`<b>🎄 Staff bonus view</b>
         <span class="muted">${rows.length?`Published for ${rows.length} staff · ${ytdEscape(fmtTime(last))}${paid?` · payout recorded for ${paid}`:''}`:'Not published yet'}</span>
+        ${(()=>{const tu=rows.filter(r=>r.trueup_amount!=null);if(tu.length){const sum=tu.reduce((a,r)=>a+Number(r.trueup_amount),0),cuts=[...new Set(tu.map(r=>r.trueup_cutoff))].map(c=>fmtNice(c)).join(', ');return `<span class="pill p-good" title="Added automatically to the Ledger's Adjustments column on that payout. Negative = deducted from the staff member.">✓ True-up auto-added to ${ytdEscape(cuts)} payout · ${tu.length} staff · net ${sum<0?'−':'+'}${ytdMoney(Math.abs(sum))}</span>`;}
+          if(paid&&!ytdYearComplete(year)&&phDate(new Date())>`${year}-12-31`)return `<span class="pill p-bad" title="The saved data stops before Dec 31.">Click 🔄 Refresh data to finish the ${year} true-up</span>`;return '';})()}
         <span style="flex:1"></span>
         <button class="btn btn-ghost" id="yebPublish" title="Save each staff member's numbers from this report (staff with a client only). Does not change visibility.">📣 ${rows.length?'Update numbers':'Publish numbers'}</button>
         <button class="btn ${vis?'btn-teal':'btn-ghost'}" id="yebVisible" ${rows.length?'':'disabled'} title="Staff see their own card on Contractor Profile and a notice on Time Tracker only while this is ON.">👁 Visible to staff: ${vis?'ON':some?'PARTIAL':'OFF'}</button>
