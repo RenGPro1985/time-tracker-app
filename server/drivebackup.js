@@ -86,7 +86,7 @@ export function registerDriveBackup({ app, admin, requireAdmin }) {
       if (fErr) { console.warn('Drive backup: staff_files skipped:', fErr.message); break; }
       for (const f of files || []) {
         if (!f.path) continue;
-        const name = f.name || baseName(f.path);
+        const name = f.file_name || f.name || baseName(f.path);
         out.push({
           key: `${STAFF_BUCKET}/${f.path}`, bucket: STAFF_BUCKET, path: f.path, mimeType: f.mime || '',
           name: clean(`${String(f.created_at || '').slice(0, 10)} ${name}`),
