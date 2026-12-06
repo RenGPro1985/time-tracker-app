@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-06-b47">
+<meta name="smb-build" content="2026-12-06-b48">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -15891,15 +15891,15 @@ ${o.show&&o.max>0?`<p>Under this engagement, ${who} ${former?'received':'receive
     if(S.err&&/coe_requests/.test(S.err)){host.innerHTML='<div class="card muted">Certificates are not switched on yet. Please check back soon.</div>';return;}
     const rows=S.rows;
     host.innerHTML=`<div class="coe-g"><div class="card"><div class="hdr"><h3 style="font-size:15px">📜 Request a Certificate of Engagement</h3></div>
-<div class="muted" style="font-size:12.5px">A one-page letter, signed by Sir Rendy, confirming you're engaged with SMB VS as an independent contractor. Use it for bank loans, visas, rentals and similar. Once approved it appears in 📁 <b>My Documents</b> on the PM Bulletin Board.</div>
+<div class="muted" style="font-size:12.5px">A one-page letter, signed by Rendy Eligio (Project Manager), confirming you're engaged with SMB VS as an independent contractor. Use it for bank loans, visas, rentals and similar. Once approved it appears in 📁 <b>My Documents</b> on the PM Bulletin Board.</div>
 <label style="margin-top:12px">What is it for?</label>${purposeSel('coePurpose','')}
 <div id="coeOtherWrap" class="hide"><label>Describe the purpose</label><input id="coeOther" maxlength="80" placeholder="e.g. school enrollment of my child"></div>
 <label>Addressed to</label><select id="coeTo"><option value="twimc">To Whom It May Concern</option><option value="custom">A specific office or person</option></select>
 <div id="coeToWrap" class="hide"><label>Office or person</label><input id="coeToName" maxlength="100" placeholder="e.g. BDO Unibank, Loans Department"></div>
 <label class="coe-chk"><input type="checkbox" id="coeShow" checked> <span>Show my maximum monthly earnings${S.max?` (<b>up to ${peso(S.max)}</b>)`:''}<span class="muted" style="display:block;font-size:12px">Service fee, allowances, Completion Bonus, Extended-Hours Fee Differential at its cap and quarterly perks. Banks usually need this. Untick it if you only need proof of engagement.</span></span></label>
-<label>Note to Sir Rendy (optional)</label><input id="coeNote" maxlength="300" placeholder="e.g. Needed by Friday">
+<label>Note to Rendy Eligio, Project Manager (optional)</label><input id="coeNote" maxlength="300" placeholder="e.g. Needed by Friday">
 <div class="row" style="margin-top:12px"><button class="btn btn-gold" id="coeSend">Send request</button><span class="muted" id="coeMsg" style="font-size:12px">${esc(S.msg)}</span></div></div>
-<div><div class="muted" style="font-size:12px;margin:0 0 6px">Preview — the reference number and signature are added when Sir Rendy approves.</div><div id="coeStaffPrev"></div></div></div>
+<div><div class="muted" style="font-size:12px;margin:0 0 6px">Preview — the reference number and signature are added when Rendy Eligio (Project Manager) approves.</div><div id="coeStaffPrev"></div></div></div>
 <div class="card"><div class="hdr"><h3 style="font-size:15px">My certificate requests</h3></div><div style="overflow-x:auto"><table><thead><tr><th>Requested</th><th>For</th><th>Addressed to</th><th>Earnings shown</th><th>Status</th><th></th></tr></thead><tbody>
 ${!rows?'<tr><td colspan="6" class="muted">Loading…</td></tr>':rows.length?rows.map(r=>`<tr><td>${esc(fmtNice(phDate(new Date(r.created_at))))}</td><td>${esc(r.purpose)}</td><td>${esc(r.addressed_to)}</td><td>${r.show_earnings?'Yes':'No'}</td><td>${pill(r.status)}${r.cert_no?` <span class="muted mono" style="font-size:11.5px">${esc(r.cert_no)}</span>`:''}${r.decline_reason?`<div class="muted" style="font-size:12px">${esc(r.decline_reason)}</div>`:''}</td><td>${r.status==='pending'?`<button class="btn btn-ghost" style="padding:3px 9px" data-coe-cancel="${esc(r.id)}">Cancel</button>`:r.status==='issued'?`<button class="btn btn-ghost" style="padding:3px 9px" data-coe-docs>Open My Documents</button>`:''}</td></tr>`).join(''):'<tr><td colspan="6" class="muted">No requests yet.</td></tr>'}
 </tbody></table></div></div>`;
