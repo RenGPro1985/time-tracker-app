@@ -19,6 +19,7 @@ import { stampSignedPdf } from './esign.js';
 import { buildSowPdf } from './sow.js';
 import { registerReview } from './review.js';
 import { registerOffice } from './office.js';
+import { registerDriveBackup } from './drivebackup.js';
 
 const {
   SUPABASE_URL,
@@ -815,6 +816,7 @@ app.post('/api/portal/upload', upload.single('file'), async (req, res) => {
     }).select().single();
     if (insErr) throw insErr;
 
+    driveBackup?.backupSoon('upload');
     res.json({ ok: true, doc: docRow });
   } catch (e) {
     console.error('Portal upload failed:', e);
@@ -909,6 +911,7 @@ app.post('/api/portal/sign', async (req, res) => {
     let stamped = null, stampError = null;
     try { stamped = await esignMakeSignedCopy(doc_id, sig, caller); }
     catch (e) { stampError = e.message; console.error('Portal e-sign stamp failed:', e); }
+    if (stamped) driveBackup?.backupSoon('signed');
     esignNotifyAdmins(doc_id, sig, caller, stamped).catch(e => console.error('e-sign admin DM failed:', e.message));
     res.json({ ok: true, signature: stamped?.row || sig, signed_copy: !!stamped, stamp_error: stampError });
   } catch (e) {
@@ -981,6 +984,7 @@ app.post('/api/portal/esign/backfill', async (req, res) => {
       try { if (await esignMakeSignedCopy(r.doc_id, r, null)) made++; }
       catch (e) { failed.push({ doc_id: r.doc_id, staff_id: r.staff_id, error: e.message }); }
     }
+    if (made) driveBackup?.backupSoon('signed');
     res.json({ ok: true, made, failed, checked: (rows || []).length });
   } catch (e) { res.status(500).json({ error: e.message || 'Backfill failed.' }); }
 });
@@ -1035,6 +1039,7 @@ app.post('/api/sow/issue', async (req, res) => {
     if (docErr) { try { await admin.storage.from(PORTAL_BUCKET).remove([storagePath]); } catch (_) {} throw docErr; }
     const { error: updErr } = await admin.from('sow_issued').update({ sow_no: sowNo, doc_id: doc.id }).eq('id', ins.id);
     if (updErr) throw updErr;
+    driveBackup?.backupSoon('sow');
     res.json({ ok: true, sow_no: sowNo, doc_id: doc.id });
   } catch (e) {
     if (row && !row.sow_no) { try { await admin.from('sow_issued').delete().eq('id', row.id); } catch (_) {} }
@@ -1686,6 +1691,8 @@ var calendar = registerCalendar({ app, admin, requireAdmin, requireActiveUser, s
 var review = registerReview({ app, admin, requireAdmin, requireActiveUser, sendDmOnce, dmBlocks, PORTAL_URL });
 // ---------- Office Necessities → server/office.js ----------
 registerOffice({ app, admin, requireAdmin, requireActiveUser, sendDmOnce, dmBlocks, PORTAL_URL, upload, BUCKET: PORTAL_BUCKET });
+// ---------- Google Drive backup of portal files → server/drivebackup.js ----------
+var driveBackup = registerDriveBackup({ app, admin, requireAdmin });
 
 // ---------- Birthdays / Workiversaries (+500 SMB tokens) + auto-hide terminated staff → server/celebrations.js ----------
 var celebrations = registerCelebrations({ app, admin, requireAdmin, sendSlackOnce, safeSlack, slackUserIdFor, SLACK_BOT_TOKEN, SLACK_GENERAL_WEBHOOK_URL });
