@@ -1345,6 +1345,7 @@ Juan Dela Cruz, juan.delacruz, juan@company.com"></textarea>
     <!-- ---------- ADMIN: POLICY ---------- -->
     <section id="v-files" class="hide grid" style="gap:16px">
       <div class="row" id="scSubFiles" style="gap:6px;flex-wrap:wrap"><button class="btn btn-ghost" onclick="go('v-staff')">👥 Staff &amp; Clients</button><button class="btn btn-ghost" onclick="go('v-policy')">⚙️ Rules</button><button class="btn btn-ghost" onclick="go('v-pto')">🏖️ PTO Credits</button><button class="btn btn-gold" onclick="go('v-files')">📎 Files</button></div>
+      <div class="card" id="dbkCard"><div class="hdr"><h3 style="font-size:15px">☁️ Google Drive backup</h3><button class="btn btn-gold" id="dbkRun">Back up missing files now</button></div><div class="muted" style="font-size:12px">Copies portal documents, Statements of Work, signed copies, medcerts, receipts and EOD attachments to the SMB Gmail Drive (My Drive › SMB VS Portal Backup). New documents copy automatically; this button catches up anything missing. Files already in Drive are skipped.</div><div id="dbkMsg" style="font-size:12.5px;margin-top:8px;min-height:16px"></div></div>
       <div class="grid" style="grid-template-columns:repeat(4,1fr)">
         <div class="stat"><div class="k">Files in view</div><div class="v" id="rfaStatFiles">—</div></div>
         <div class="stat"><div class="k">🩺 Medcerts</div><div class="v" id="rfaStatMed">—</div></div>
@@ -3553,7 +3554,7 @@ function go(v){
   if(v==='v-cbonus'){window.CompletionBonus?.init();}
   if(v==='v-incentive'){window.GameAwards?.initAdmin();}
   if(v==='v-expense'){window.SMBVSExpense?.init();}
-  if(v==='v-files'){window.RFA?.load();}
+  if(v==='v-files'){window.RFA?.load();window.DBK?.status();}
   if(v==='v-policy'){renderPolicy();} if(v==='v-req'){loadMyRequests();window.Office?.staffInit();} if(v==='v-reqadmin'){loadReqAdmin();window.Office?.adminInit();} if(v==='v-portal'){window.Bulletin?.load();loadPortal();} if(v==='v-perf'){window.PerfReview?.init();} if(v==='v-ytd'){window.initYtdAttendance?.();} if(v==='v-rewards'){window.RewardsShadow?.init();window.Ratings?.initAdmin()?.then?.(()=>window.RewardsClaim?.initAdmin());} if(v==='v-punch'&&me&&me.role!=='admin'){window.YEBStaff?.punch();window.Ratings?.loadMine();window.RewardsClaim?.loadMine();window.GameAwards?.loadMine();} if(v==='v-eod'){window.EOD?.init();} if(v==='v-pto'){window.PTOCredits?.initPtoCredits();} if(v==='v-profile'){window.MyDetails?.init();window.PTOCredits?.initContractorProfile();window.ContractFee?.init();window.SalaryQR?.initProfile();window.Reliability?.initProfile();window.YEBStaff?.profile();}
 }
 
@@ -11429,6 +11430,35 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
 
 </script>
 <script>
+/* Google Drive backup (window.DBK) — Rendy 2026-12-06. Server: server/drivebackup.js */
+(function(){
+  const DBK={}; window.DBK=DBK; let timer=null;
+  const el=id=>document.getElementById(id);
+  const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const when=iso=>iso?new Date(iso).toLocaleString('en-US',{timeZone:'Asia/Manila',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' PHT':'';
+  function paint(j){
+    const msg=el('dbkMsg'), btn=el('dbkRun'); if(!msg||!btn) return;
+    if(!j.enabled){ btn.disabled=true; msg.innerHTML='<span class="muted">Not set up yet — add DRIVE_BACKUP_URL and DRIVE_BACKUP_SECRET on Render.</span>'; return; }
+    btn.disabled=!!j.running;
+    if(j.running){ msg.innerHTML=`⏳ Backing up… ${j.done} of ${j.total||'?'} files${j.failed_count?` · ${j.failed_count} failed`:''}`; return; }
+    if(!j.finishedAt){ msg.innerHTML='<span class="muted">No backup run since the server last started.</span>'; return; }
+    let h=j.error?`<span style="color:var(--rose)">⚠️ Backup stopped: ${esc(j.error)}</span>`
+      :`✅ Last run ${esc(when(j.finishedAt))}: ${j.saved} file${j.saved===1?'':'s'} copied to Drive${j.total?'':' (everything was already backed up)'}`;
+    if(j.failed_count) h+=`<div style="color:var(--rose);margin-top:4px">${j.failed_count} failed — first: ${esc(j.failed[0].folder)}/${esc(j.failed[0].name)}: ${esc(j.failed[0].error)}</div>`;
+    msg.innerHTML=h;
+  }
+  DBK.status=async function(){
+    clearTimeout(timer);
+    try{ const j=await api('/api/drive-backup/status'); paint(j); if(j.running) timer=setTimeout(DBK.status,3000); }
+    catch(e){ const m=el('dbkMsg'); if(m) m.innerHTML=`<span class="muted">${esc(e.message)}</span>`; }
+  };
+  document.addEventListener('click',async e=>{
+    if(e.target?.id!=='dbkRun') return;
+    const btn=e.target; btn.disabled=true; el('dbkMsg').textContent='⏳ Starting…';
+    try{ await api('/api/drive-backup/run',{method:'POST',body:'{}'}); setTimeout(DBK.status,1500); }
+    catch(err){ el('dbkMsg').innerHTML=`<span style="color:var(--rose)">${esc(err.message)}</span>`; btn.disabled=false; }
+  });
+})();
 /* ============================================================================
    Admin 📎 Files (window.RFA) — Rendy 2026-10-20
    Staff & Clients → Files sub-tab (admin only). Lists every staff file
