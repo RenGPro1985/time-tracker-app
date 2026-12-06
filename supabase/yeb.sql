@@ -29,3 +29,12 @@ drop policy if exists p_yeb_read  on public.yeb_published;
 drop policy if exists p_yeb_admin on public.yeb_published;
 create policy p_yeb_read  on public.yeb_published for select to authenticated using ((staff_id = auth.uid() and visible) or is_admin());
 create policy p_yeb_admin on public.yeb_published for all    to authenticated using (is_admin()) with check (is_admin());
+
+-- 2026-12-06 b45: automatic January true-up → Ledger "Adjustments".
+alter table public.yeb_published add column if not exists trueup_amount  numeric(12,2); -- final − paid (negative = staff owes)
+alter table public.yeb_published add column if not exists trueup_cutoff  date;          -- payout cutoff it lands on (normally Jan 15)
+alter table public.yeb_published add column if not exists trueup_set_at  timestamptz;
+-- Staff may also read their own row once a payout/true-up exists (so their Ledger row shows the same Adjustments as admin's).
+drop policy if exists p_yeb_read on public.yeb_published;
+create policy p_yeb_read on public.yeb_published for select to authenticated
+  using ((staff_id = auth.uid() and (visible or paid_amount is not null or trueup_cutoff is not null)) or is_admin());
