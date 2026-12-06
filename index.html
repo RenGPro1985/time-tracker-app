@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-06-b46">
+<meta name="smb-build" content="2026-12-06-b47">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -15865,13 +15865,11 @@ ${o.show&&o.max>0?`<p>Under this engagement, ${who} ${former?'received':'receive
     const sec=$(secId);if(!sec)return;
     sec.querySelectorAll(`#${barId} button`).forEach(b=>{if(b.id===btnId)return;b.classList.remove('btn-gold');b.classList.add('btn-ghost');});
     const me_=$(btnId);me_.classList.add('btn-gold');me_.classList.remove('btn-ghost');
-    [...sec.children].forEach(el=>{if(el.id===barId||el.id===hostId)return;if(!el.classList.contains('hide')){el.dataset.coeHid='1';el.classList.add('hide');}});
-    $(hostId).classList.remove('hide');
+    sec.classList.add('coe-on');$(hostId).classList.remove('hide');
   }
   function leaveMode(secId,btnId,hostId){
-    const sec=$(secId);if(!sec||$(hostId)?.classList.contains('hide'))return;
-    $(hostId).classList.add('hide');const b=$(btnId);b.classList.remove('btn-gold');b.classList.add('btn-ghost');
-    [...sec.children].forEach(el=>{if(el.dataset.coeHid){el.classList.remove('hide');delete el.dataset.coeHid;}});
+    const sec=$(secId);if(!sec||!sec.classList.contains('coe-on'))return;
+    sec.classList.remove('coe-on');$(hostId).classList.add('hide');const b=$(btnId);b.classList.remove('btn-gold');b.classList.add('btn-ghost');
   }
 
   /* ================= STAFF ================= */
@@ -16001,6 +15999,7 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
 
   /* ================= boot ================= */
   const css=document.createElement('style');css.textContent=`
+#v-req.coe-on>:not(#reqStaffSubBar):not(#coeStaff),#v-reqadmin.coe-on>:not(#reqSubBar):not(#coeAdmin){display:none!important}
 .coe-g{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:18px;align-items:start}
 @media (max-width:900px){.coe-g{grid-template-columns:minmax(0,1fr)}}
 .coe-chk{display:flex!important;gap:8px;align-items:flex-start;margin-top:12px;font-weight:400}.coe-chk input{width:auto;margin-top:3px}
@@ -16014,7 +16013,7 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
   document.querySelectorAll('#reqStaffSubBar [data-onsub]').forEach(b=>b.addEventListener('click',()=>leaveMode('v-req','reqSubCoe','coeStaff'),{capture:true}));
   const ab=$('reqSubCoeAdmin'); if(ab) ab.onclick=adminOpen;
   document.querySelectorAll('#reqSubBar button:not(#reqSubCoeAdmin)').forEach(b=>b.addEventListener('click',()=>leaveMode('v-reqadmin','reqSubCoeAdmin','coeAdmin'),{capture:true}));
-  window.Coe={staffInit(){if(!$('coeStaff')?.classList.contains('hide'))staffOpen();},adminInit(){loadAdmin().then(()=>{if(!$('coeAdmin')?.classList.contains('hide'))renderAdmin();});}};
+  window.Coe={staffInit(){if($('v-req')?.classList.contains('coe-on'))staffOpen();},adminInit(){loadAdmin().then(()=>{if($('v-reqadmin')?.classList.contains('coe-on'))renderAdmin();});}};
 })();
 </script>
 
