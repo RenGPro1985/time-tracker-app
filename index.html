@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-06-b43">
+<meta name="smb-build" content="2026-12-06-b44">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -380,6 +380,7 @@ th.eg-new,td.eg-new{background:rgba(242,184,75,.07)}
 .yeb-calc .neg{color:var(--rose,#f87171)}
 #yebStrip{grid-column:1/-1;display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:12px;border:1px solid rgba(242,184,75,.55);background:linear-gradient(90deg,rgba(242,184,75,.16),rgba(242,184,75,.04))}
 #yebStrip b{color:var(--gold)}
+.yeb-mask{color:var(--muted);letter-spacing:.04em;opacity:.75;user-select:none}
 @media(max-width:640px){.yeb-grid{grid-template-columns:1fr}}
 .ytd-table th.ytd-mbp-h{color:#7dd3fc;background:color-mix(in srgb,#38bdf8 10%,var(--card))}
 .ytd-table td.ytd-mbp{background:rgba(56,189,248,.06)}
@@ -8189,10 +8190,33 @@ const C13=(function(){
       <tr class="tot"><td>Year End Bonus</td><td>${money(r.forecast_bonus)}</td></tr></tbody></table>
       <div class="muted" style="font-size:11px;margin-top:8px;line-height:1.45">PTO, Paid Client Holidays and Unpaid Client Holidays are <b>not</b> deducted. Only Planned Absences, Sick Leave and OUT days are. Questions? Message Sir Rendy.</div></details>`;
     }
+    /* Locked preview [Sir Rendy 2026-12-06]: before the admin turns 👁 Visible ON, staff see the card's layout
+       with masked amounts (Nov 1 – payout day). No numbers are downloaded: RLS returns nothing until visible. */
+    function lockedHtml(y){
+      const pd=window.ytdPayoutDate?window.ytdPayoutDate(y):`${y}-12-19`,m='<span class="yeb-mask">₱ ••,•••.••</span>',d='<span class="yeb-mask">•</span>';
+      return `<div class="hdr"><div><h3 style="font-size:15px">🎄 My Year End Bonus · ${y}</h3><div class="muted" style="font-size:12.5px;margin-top:3px">Your 13th-month pay for Jan 1 – Dec 31, computed the DOLE way. Only you and the admin can see this.</div></div><span class="pill" style="white-space:nowrap">🔒 Coming soon</span></div>
+      <div class="note" style="margin:4px 0 12px;font-size:12.5px">🔒 Your numbers are being finalized. They will show here as soon as Sir Rendy releases them — before the payout on <b>${escapeHtml(fmtNice(pd))}</b>.</div>
+      <div class="yeb-hero"><div><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">Your bonus · paid ${escapeHtml(fmtNice(pd))}</div><div class="yeb-amt">${m}</div></div>
+      <div style="flex:1;min-width:220px"><span class="yeb-chip">📅 Data as of —</span><span class="yeb-chip">💸 Payout: ${escapeHtml(fmtNice(pd))}</span><div class="muted" style="font-size:11.5px;margin-top:6px;line-height:1.45">The bonus covers the whole year and assumes no more absences after the data date. Any Planned Absence, Sick Leave or OUT day after that lowers it by (monthly rate ÷ 22) ÷ 12, settled on the Jan 15 payout.</div></div></div>
+      <div class="yeb-grid"><div class="stat"><div class="k">Monthly Base Pay</div><div class="v mono">${m}</div></div><div class="stat"><div class="k">Basic earned so far</div><div class="v mono">${m}</div></div><div class="stat"><div class="k">Unpaid days deducted</div><div class="v mono">${d}</div><div class="muted" style="font-size:11px;margin-top:3px">PA/SL · OUT</div></div></div>
+      <details open><summary style="cursor:pointer;color:var(--teal);font-size:12px;font-weight:600">How your bonus is computed</summary>
+      <table class="yeb-calc" style="margin-top:8px"><tbody>
+      <tr><td>Basic earned so far ÷ 12</td><td>${m}</td></tr>
+      <tr><td>Less unpaid days<div class="muted" style="font-size:11px">days × (monthly rate ÷ 22) ÷ 12</div></td><td>− ${m}</td></tr>
+      <tr class="sub"><td>Earned so far</td><td>${m}</td></tr>
+      <tr><td>Rest of the year ÷ 12<div class="muted" style="font-size:11px">basic until Dec 31, no absences assumed</div></td><td>+ ${m}</td></tr>
+      <tr class="tot"><td>Year End Bonus</td><td>${m}</td></tr></tbody></table>
+      <div class="muted" style="font-size:11px;margin-top:8px;line-height:1.45">PTO, Paid Client Holidays and Unpaid Client Holidays are <b>not</b> deducted. Only Planned Absences, Sick Leave and OUT days are. Questions? Message Sir Rendy.</div></details>`;
+    }
     async function profile(){
       const card=$('pfYebCard');if(!card||!me||me.role==='admin')return;
       const fee=$('pfFeeCard');if(fee&&card.previousElementSibling!==fee)fee.after(card);
-      const r=await get();if(!r){card.classList.add('hide');return;}
+      const r=await get();
+      if(!r){
+        const t=today(),y=Number(t.slice(0,4)),pd=window.ytdPayoutDate?window.ytdPayoutDate(y):`${y}-12-19`;
+        if(Number(t.slice(5,7))>=11&&t<=pd){card.innerHTML=lockedHtml(y);card.classList.remove('hide');}else card.classList.add('hide');
+        return;
+      }
       card.innerHTML=cardHtml(r);card.classList.remove('hide');
     }
     async function punch(){
