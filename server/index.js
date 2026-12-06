@@ -20,6 +20,7 @@ import { buildSowPdf } from './sow.js';
 import { registerReview } from './review.js';
 import { registerOffice } from './office.js';
 import { registerDriveBackup } from './drivebackup.js';
+import { registerCoe } from './coe.js';
 
 const {
   SUPABASE_URL,
@@ -1691,6 +1692,8 @@ var calendar = registerCalendar({ app, admin, requireAdmin, requireActiveUser, s
 var review = registerReview({ app, admin, requireAdmin, requireActiveUser, sendDmOnce, dmBlocks, PORTAL_URL });
 // ---------- Office Necessities → server/office.js ----------
 registerOffice({ app, admin, requireAdmin, requireActiveUser, sendDmOnce, dmBlocks, PORTAL_URL, upload, BUCKET: PORTAL_BUCKET });
+// ---------- Certificate of Engagement → server/coe.js ----------
+registerCoe({ app, admin, requireAdmin, requireActiveUser, sendDmOnce, dmBlocks, PORTAL_URL, BUCKET: PORTAL_BUCKET, getDriveBackup: () => driveBackup });
 // ---------- Google Drive backup of portal files → server/drivebackup.js ----------
 var driveBackup = registerDriveBackup({ app, admin, requireAdmin });
 
