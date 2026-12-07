@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-06-b48">
+<meta name="smb-build" content="2026-12-07-b49">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -1285,7 +1285,7 @@ Juan Dela Cruz, juan.delacruz, juan@company.com"></textarea>
     <!-- ---------- ADMIN: YTD ATTENDANCE ---------- -->
     <section id="v-ytd" class="hide grid" style="gap:12px">
       <div class="card">
-        <div class="hdr"><h3 style="font-size:15px">YTD Attendance &amp; Year End Bonus</h3><div class="row" style="gap:7px"><label for="ytdYear" style="margin:0">Calendar year</label><select id="ytdYear" style="width:auto;min-width:92px"></select><button class="btn btn-gold" id="ytdRun">Run report</button></div></div>
+        <div class="hdr"><h3 style="font-size:15px">YTD Attendance &amp; Year End Bonus</h3><div class="row" style="gap:7px"><label for="ytdYear" style="margin:0">Calendar year</label><select id="ytdYear" style="width:auto;min-width:92px"></select><button class="btn btn-gold" id="ytdRun">Run report</button><button class="btn btn-ghost" id="ytdXlsx" disabled title="Download the staff rows currently shown (follows the Client filter) as an Excel file">⬇ Download Excel</button></div></div>
         <div class="muted" id="ytdRange" style="font-size:12px;margin-bottom:9px"></div>
         <div class="note" id="ytdUsage" style="margin-bottom:9px;border-color:var(--gold)">📦 Checking saved data…</div>
         <div class="note" style="margin-bottom:9px">Year End Bonus estimate follows the standard 13th-month-pay rule: total basic salary earned during the year ÷ 12. Basic salary earned per employed calendar day = that day's applicable monthly rate ÷ the number of days in that calendar month; days outside the employment window (before hire / after termination) earn nothing. A rate change mid-month splits automatically at its effective date. Attendance (Days Present/PTO/PCH/PA/OUT) is tracked separately in this table and no longer affects the bonus calculation. Sir Rendy identified Unhappy Day leave in the legacy tracker as OUT; the attached workbook is preserved for later reconciliation and is not imported in this build.</div>
@@ -7668,6 +7668,7 @@ const C13=(function(){
   const YTD_AUTO_START='2026-09-28';
   const YTD_COUNT_FIELDS=['days_present','pto','pch','pa','out'];
   const YTD_WEEKDAYS={sun:0,sunday:0,mon:1,monday:1,tue:2,tues:2,tuesday:2,wed:3,wednesday:3,thu:4,thur:4,thurs:4,thursday:4,fri:5,friday:5,sat:6,saturday:6};
+  let ytdShownRows=[];
   let ytdBusy=false,ytdInitDone=false,ytdRows=[],ytdComputedRows=[],ytdCurrentYear=null,ytdCurrentRange=null;
   const ytdSaving=new Set(),ytdAttendanceSaving=new Set();
 
@@ -7969,6 +7970,7 @@ const C13=(function(){
     /* Rule [Sir Rendy 2026-12-06]: staff with no client assignment are hidden from this report. */
     const rows=ytdFilterRowsByClient(ytdComputedRows,selected).filter(r=>!!r.staff.client_id).filter(r=>selected!=='__all__'||!ncHideNow(r.staff));
     window.Reliability?.setShown(rows);
+    ytdShownRows=rows;{const xb=$('ytdXlsx');if(xb)xb.disabled=!rows.length;}
     ytdRenderTable(rows,ytdRows,ytdCurrentYear);
     ytdSummaryHtml(rows);
     window.Reliability?.renderChart();
@@ -8001,6 +8003,50 @@ const C13=(function(){
     }
     if(r.forecastBonus===null)return '<td class="mono ytd-fc"><span class="pill p-bad">Rate needed</span></td>';
     return `<td class="mono ytd-fc" title="Less Absences ${ytdMoney(r.lessAbsences)} + (${ytdMoney(r.forecastAddBasic)} basic still to be earned until ${fmtNice(r.forecastThrough)} ÷ 12). Assumes no further absences. Paid ${fmtNice(ytdPayoutDate(year))}; absences after the cut-off are trued up on Jan 15.${paid!=null?` Recorded paid: ${ytdMoney(paid)}.`:''}"><b>${ytdMoney(r.forecastBonus)}</b>${r.forecastAdd>0?`<span class="ytd-fc-sub">+${ytdMoney(r.forecastAdd)}</span>`:'<span class="ytd-fc-sub">final</span>'}${paid!=null?'<span class="ytd-fc-sub">✓ paid</span>':''}</td>`;
+  }
+  /* Excel export [Sir Rendy 2026-12-07]: the rows currently shown (Client filter applied) as an .xlsx with live SUM totals.
+     Uses the saved snapshot already in memory — downloads nothing from Supabase. */
+  async function ytdExportXlsx(){
+    const rows=ytdShownRows||[],year=ytdCurrentYear,btn=$('ytdXlsx');if(!rows.length||year===null)return;
+    const label=btn.textContent;btn.disabled=true;btn.textContent='Building…';
+    try{
+      const ExcelJS=await ctsXlsxLib(),wb=new ExcelJS.Workbook();wb.creator='SMB VS Portal';wb.calcProperties.fullCalcOnLoad=true;
+      const ws=wb.addWorksheet(`YTD ${year}`,{views:[{state:'frozen',xSplit:1,ySplit:4}]});
+      const sel=$('ytdClientFilter'),clientLbl=sel&&sel.value!=='__all__'?sel.options[sel.selectedIndex].text:'All clients';
+      const rng=ytdCurrentRange?`${fmtNice(ytdCurrentRange.start)} – ${fmtNice(ytdCurrentRange.end)}`:String(year);
+      const php='"₱"#,##0.00',bd={top:{style:'thin'},left:{style:'thin'},bottom:{style:'thin'},right:{style:'thin'}},fill=c=>({type:'pattern',pattern:'solid',fgColor:{argb:'FF'+c}});
+      const tu=ytdYearComplete(year)&&YEBAdmin.anyPaid(),pd=fmtNice(ytdPayoutDate(year));
+      const cols=[['Staff',26],['Client',16],['Hire date',12],['Work days',9],['Days present',9],['PTO',7],['PCH',7],['PA / SL',8],['of which SL',8],['OUT',7],['Counts complete',10],
+        ['Eligible basic earnings',16],['Collected 13th month',15],['Monthly base pay',14],['Year End Bonus',14],['Absence days (PA+OUT)',10],['Absence deduction',14],['Less Absences',14],
+        [tu?'True-up (final − paid)':`Forecast (paid ${pd})`,16],['Recorded paid',14],['Notes',40]];
+      ws.mergeCells(1,1,1,cols.length);Object.assign(ws.getCell(1,1),{value:`YTD Attendance & Year End Bonus · ${year}`,font:{bold:true,size:14}});
+      ws.mergeCells(2,1,2,cols.length);Object.assign(ws.getCell(2,1),{value:`${rng} · Client: ${clientLbl} · Exported ${new Date().toLocaleString('en-US',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'})} PHT`,font:{italic:true,color:{argb:'FF555555'}}});
+      const H=4;cols.forEach(([t,w],i)=>{const c=ws.getCell(H,i+1);c.value=t;c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill=fill('1F2A44');c.alignment={horizontal:'center',vertical:'middle',wrapText:true};c.border=bd;ws.getColumn(i+1).width=w;});
+      ws.getRow(H).height=34;
+      const num=v=>v===null||v===undefined||v===''?null:Number(v);
+      rows.forEach((r,i)=>{
+        const row=H+1+i,full=r.attendanceCountsComplete,cnt=k=>full?r[k]:(r.autoCounts?.[k]||0);
+        const pub=YEBAdmin.row(r.staff.id),paid=pub&&pub.paid_amount!=null?Number(pub.paid_amount):null;
+        const fc=tu&&paid!=null?(r.lessAbsences===null?null:Math.round((r.lessAbsences-paid)*100)/100):r.forecastBonus;
+        const notes=[];if(!full)notes.push('Historical counts needed (automatic counts only)');if(r.missingRateDays)notes.push(`Rate needed for ${r.missingRateDays} day(s)`);if(r.missingHireDate)notes.push('Hire date needed');
+        const segs=(r.basePaySegments||[]).filter(x=>x.days>0);if(segs.length>1)notes.push('Weighted avg base: '+segs.map(x=>`₱${Number(x.rate).toLocaleString('en-PH')} × ${x.days}d`).join(', '));
+        const vals=[r.staff.full_name||'',r.client?.name||'',ytdIsIso(r.staff.hire_date)?r.staff.hire_date:'',r.workingDays,cnt('days_present'),cnt('pto'),cnt('pch'),cnt('pa'),r.sl||0,cnt('out'),full?'Yes':'No',
+          r.missingRateDays?null:num(r.eligibleEarnings),num(r.c13?.total),num(r.monthlyBasePay)||null,num(r.bonus),r.absences,num(r.absenceDeduction),num(r.lessAbsences),num(fc),paid,notes.join(' · ')];
+        vals.forEach((v,j)=>{const c=ws.getCell(row,j+1);c.value=v;c.border=bd;if(j>=11&&j<=19&&j!==15)c.numFmt=php;if(j>=3&&j<=10)c.alignment={horizontal:'center'};});
+        if(!full)ws.getCell(row,11).fill=fill('FFD6D3');
+        if(i%2)for(let j=1;j<=cols.length;j++)if(!ws.getCell(row,j).fill)ws.getCell(row,j).fill=fill('F4F6FA');
+      });
+      const T=H+1+rows.length,L=n=>ctsColL(n);
+      Object.assign(ws.getCell(T,1),{value:`TOTAL (${rows.length} staff)`,font:{bold:true}});
+      [4,5,6,7,8,9,10,12,13,15,16,17,18,19,20].forEach(k=>{const c=ws.getCell(T,k);c.value={formula:`SUM(${L(k)}${H+1}:${L(k)}${T-1})`};c.font={bold:true};if(k>=12&&k!==16)c.numFmt=php;if(k<=10)c.alignment={horizontal:'center'};});
+      for(let j=1;j<=cols.length;j++){const c=ws.getCell(T,j);c.border={top:{style:'medium'},bottom:{style:'medium'}};c.fill=fill('FFF2CC');}
+      Object.assign(ws.getCell(T+2,1),{value:'Year End Bonus = eligible basic earnings ÷ 12 (DOLE 13th-month rule). Less Absences = Year End Bonus − (PA + OUT) × (current monthly rate ÷ 22) ÷ 12. PTO/PCH are paid and not deducted. Unpaid client holidays are not deducted.',font:{italic:true,size:9,color:{argb:'FF555555'}}});
+      ws.autoFilter={from:{row:H,column:1},to:{row:T-1,column:cols.length}};
+      const buf=await wb.xlsx.writeBuffer(),blob=new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`SMB_YTD_Attendance_YEB_${year}${clientLbl==='All clients'?'':'_'+clientLbl.replace(/[^\w-]+/g,'_')}_${new Date().toISOString().slice(0,10)}.xlsx`;
+      document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},1500);
+    }catch(e){alert('Excel export failed: '+(e.message||e));}
+    finally{btn.textContent=label;btn.disabled=!(ytdShownRows||[]).length;}
   }
   function ytdRenderTable(rows,rates,year){
     {const h=$('ytdFcHead'),pd=fmtNice(ytdPayoutDate(year)).replace(/,?\s*\d{4}$/,'');if(h){const tu=ytdYearComplete(year)&&YEBAdmin.anyPaid();h.innerHTML=tu?'True-up<br>final − paid':`Forecast · paid ${ytdEscape(pd)}<br><span style="font-weight:400;text-transform:none">covers to Dec 31</span>`;h.title=tu?'Final Year End Bonus (data to Dec 31) minus the amount paid on payout day. Settle in the Jan 15 payout via PHP Adjustments.':`Full-year forecast: Less Absences + basic pay still to be earned until Dec 31 ÷ 12, assuming no more absences. Paid on ${pd} (3rd Saturday of December); absences after the data cut-off are trued up in January.`;}}
@@ -8101,7 +8147,7 @@ const C13=(function(){
     if(!ytdInitDone){
       const year=Number(phDate(new Date()).slice(0,4));
       $('ytdYear').innerHTML=Array.from({length:9},(_,i)=>year-i).map(y=>`<option value="${y}">${y}</option>`).join('');
-      $('ytdYear').value=String(year);$('ytdRun').textContent='🔄 Refresh data';$('ytdRun').onclick=ytdRefreshClick;$('ytdYear').onchange=()=>ytdRun();$('ytdClientFilter').onchange=ytdApplyClientFilter;ytdInitDone=true;
+      $('ytdYear').value=String(year);$('ytdRun').textContent='🔄 Refresh data';$('ytdRun').onclick=ytdRefreshClick;$('ytdYear').onchange=()=>ytdRun();$('ytdClientFilter').onchange=ytdApplyClientFilter;$('ytdXlsx').onclick=ytdExportXlsx;ytdInitDone=true;
     }
     ytdRun();
   }
