@@ -7423,6 +7423,9 @@ async function runClientTimesheet(){
     if(my!==ctsGen) return;
     ctsModel=ctsBuildModel({start,end,people,ents,sdm,ssm,adjMap,leaveMap,days,invSettings,invRows,saved,notes});
     ctsModel.tableMissing=tableMissing;
+    /* Payroll # = Beltline's invoice # for this same bi-weekly period [Rendy, 2026-12-08] */
+    { const belt=clients.find(c=>/beltline/i.test(c.name||'')); const bi=belt&&invRows[belt.id];
+      ctsModel.payrollNo=(bi&&bi.invoice_number!=null)?bi.invoice_number:null; }
     renderClientTimesheet();
     $('ctsStatus').innerHTML=(tableMissing?'<b style="color:var(--rose)">Expenses table not set up yet</b> \u2014 run the client_timesheet_expenses SQL in Supabase to save expenses &amp; notes. ':'')
       +(ctsModel.missingRates?`<b style="color:var(--rose)">${ctsModel.missingRates} staff missing a USD or SMB Rate</b> (red cells) \u2014 fix under Staff &amp; Clients.`:'');
@@ -7462,7 +7465,7 @@ function renderClientTimesheet(){
 function renderCtsSummary(){
   const m=ctsModel; const t=ctsTotals(m);
   const kv=(k,v,c)=>`<div class="cts-kv"><span>${k}</span><b class="mono"${c?` style="color:${c}"`:''}>${v}</b></div>`;
-  $('ctsSummary').innerHTML=kv('Pay period',`${fmtNice(m.start)} \u2013 ${fmtNice(m.end)}`)+kv('Total hours',m.totHrs.toFixed(2))+kv('Gross SMB-PH',ctsMoney(m.gPh))+kv('Gross SMB-VS-LLC',ctsMoney(m.gVs))
+  $('ctsSummary').innerHTML=kv('Pay period',`${fmtNice(m.start)} \u2013 ${fmtNice(m.end)}`)+kv('Payroll #',m.payrollNo!=null?m.payrollNo:'\u2014')+kv('Total hours',m.totHrs.toFixed(2))+kv('Gross SMB-PH',ctsMoney(m.gPh))+kv('Gross SMB-VS-LLC',ctsMoney(m.gVs))
     +kv('Diff. bet. Gross (DBG)',ctsMoney(t.dbg))+kv('Total Expenses',ctsMoney(t.expTotal))+kv('Actual Net',ctsMoney(t.net),t.net<0?'var(--rose)':'')+kv('20% Bonus from DBG',ctsMoney(t.bonus),'var(--gold)');
   $('ctsExpTotal').textContent=ctsMoney(t.expTotal);
 }
@@ -7532,19 +7535,20 @@ async function downloadClientTimesheetXlsx(){
     const kv=(row,k,v,fmt,f,res)=>{ const a=ws.getCell(row,X), b=ws.getCell(row,Y); a.value=k; a.font={bold:true}; b.value=res!==undefined?{formula:v,result:res}:v; b.numFmt=fmt||usd; a.border=b.border=bd; if(f){a.fill=b.fill=fill(f);} };
     const sc=L=>subs.map(s=>L+s).join(',')||'0';
     kv(1,'PAY PERIOD',`${fmtNice(m.start)} - ${fmtNice(m.end)}`,'@','5B8DEF');
-    kv(2,'TOTAL HOURS',`SUM(J2:J${Math.max(2,last)})`,'#,##0.00','FFFF00',m.totHrs);
-    kv(3,'Gross SMB-PH',`SUM(${sc('G')})`,usd,null,m.gPh);
-    kv(4,'Gross SMB-VS-LLC',`SUM(${sc('I')})`,usd,null,m.gVs);
-    kv(5,'Diff. bet. Gross (DBG)',`${YL}4-${YL}3`,usd,null,t.dbg);
-    kv(6,'Total Expenses',`${YL}14`,usd,null,t.expTotal);
-    kv(7,'Actual Net',`${YL}5-${YL}6`,usd,null,t.net);
-    kv(8,'20% Bonus from DBG',`ROUND(${YL}5*${CTS_BONUS_RATE},2)`,usd,'00F0FF',t.bonus);
-    kv(10,'Allowances',m.exp.allowances.value); kv(11,'13th month',m.exp.thirteenth_month.value); kv(12,'Holiday',m.exp.holiday.value);
-    if(m.exp.paid_leaves.manual==null&&plRows.length) kv(13,'Paid Leaves',plRows.map(q=>`COUNTIF(${FD}${q}:${LD}${q},"PTO")*E${q}`).join('+'),usd,null,m.exp.paid_leaves.value);
-    else kv(13,'Paid Leaves',m.exp.paid_leaves.value);
-    kv(14,'Total Expenses',`SUM(${YL}10:${YL}13)`,usd,'E6E6E6',t.expTotal);
-    Object.assign(ws.getCell(16,X),{value:'NOTES',font:{bold:true}});
-    String(m.notes||'').split('\n').forEach((line,i)=>Object.assign(ws.getCell(17+i,X),{value:line,font:{italic:true}}));
+    kv(2,'PAYROLL #',m.payrollNo!=null?Number(m.payrollNo):'\u2014',m.payrollNo!=null?'0':'@');
+    kv(3,'TOTAL HOURS',`SUM(J2:J${Math.max(2,last)})`,'#,##0.00','FFFF00',m.totHrs);
+    kv(4,'Gross SMB-PH',`SUM(${sc('G')})`,usd,null,m.gPh);
+    kv(5,'Gross SMB-VS-LLC',`SUM(${sc('I')})`,usd,null,m.gVs);
+    kv(6,'Diff. bet. Gross (DBG)',`${YL}5-${YL}4`,usd,null,t.dbg);
+    kv(7,'Total Expenses',`${YL}15`,usd,null,t.expTotal);
+    kv(8,'Actual Net',`${YL}6-${YL}7`,usd,null,t.net);
+    kv(9,'20% Bonus from DBG',`ROUND(${YL}6*${CTS_BONUS_RATE},2)`,usd,'00F0FF',t.bonus);
+    kv(11,'Allowances',m.exp.allowances.value); kv(12,'13th month',m.exp.thirteenth_month.value); kv(13,'Holiday',m.exp.holiday.value);
+    if(m.exp.paid_leaves.manual==null&&plRows.length) kv(14,'Paid Leaves',plRows.map(q=>`COUNTIF(${FD}${q}:${LD}${q},"PTO")*E${q}`).join('+'),usd,null,m.exp.paid_leaves.value);
+    else kv(14,'Paid Leaves',m.exp.paid_leaves.value);
+    kv(15,'Total Expenses',`SUM(${YL}11:${YL}14)`,usd,'E6E6E6',t.expTotal);
+    Object.assign(ws.getCell(17,X),{value:'NOTES',font:{bold:true}});
+    String(m.notes||'').split('\n').forEach((line,i)=>Object.assign(ws.getCell(18+i,X),{value:line,font:{italic:true}}));
     [10,24,14,18,10,9,13,10,13,10].forEach((w,i)=>ws.getColumn(i+1).width=w);
     for(let k=firstDay;k<=lastDay;k++) ws.getColumn(k).width=8;
     for(let k=lastDay+1;k<X;k++) ws.getColumn(k).width=3;
