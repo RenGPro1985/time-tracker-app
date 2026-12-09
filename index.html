@@ -2792,14 +2792,16 @@ function ledgerRosterCandidate(s,start){
 }
 function ledgerKeepInactive(s,start,end,c){
   if(s.active)return true;
-  if(s.termination_date&&s.termination_date>=start&&s.termination_date<=end)return true; // left during this period
+  /* 2026-12-09: leaving during this period no longer keeps a row by itself — an inactive
+     person stays only if something is actually owed/recorded (shifts, leave, extras, advances,
+     adjustments, a non-zero PAID snapshot, reimbursements or game awards). */
   const id=s.id;
   if(c.ledgerDetailRows.some(r=>r.staffId===id))return true;
   if((c.leavesByStaff[id]||[]).length)return true;
   if((c.extrasRaw||[]).some(e=>e.staff_id===id&&e.field_key!=='sent_early'&&Number(e.amount)))return true;
   if(Number(c.advanceByStaff[id]||0))return true;
   if(Number(c.adjustmentsByStaff[id]||0))return true;
-  if(c.paidByStaff[id])return true;
+  { const pr=c.paidByStaff[id]; if(pr&&Math.abs(Number(pr.snapshot&&pr.snapshot.net_amount_payable!=null?pr.snapshot.net_amount_payable:1))>0.004)return true; } // ₱0 PAID record alone doesn't keep them
   if(Number((c.reimbByStaff||{})[id]||0))return true;
   if(Number(((c.gaCtx||{}).byStaff||{})[id]||0))return true;
   return false;
