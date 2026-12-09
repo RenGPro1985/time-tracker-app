@@ -2792,21 +2792,23 @@ function ledgerRosterCandidate(s,start){
 }
 function ledgerKeepInactive(s,start,end,c){
   if(s.active)return true;
-  if(s.termination_date&&s.termination_date>=start&&s.termination_date<=end)return true; // left during this period
+  /* 2026-12-09: leaving during this period no longer keeps a row by itself — an inactive
+     person stays only if something is actually owed/recorded (shifts, leave, extras, advances,
+     adjustments, a non-zero PAID snapshot, reimbursements or game awards). */
   const id=s.id;
   if(c.ledgerDetailRows.some(r=>r.staffId===id))return true;
   if((c.leavesByStaff[id]||[]).length)return true;
   if((c.extrasRaw||[]).some(e=>e.staff_id===id&&e.field_key!=='sent_early'&&Number(e.amount)))return true;
   if(Number(c.advanceByStaff[id]||0))return true;
   if(Number(c.adjustmentsByStaff[id]||0))return true;
-  if(c.paidByStaff[id])return true;
+  { const pr=c.paidByStaff[id]; if(pr&&Math.abs(Number(pr.snapshot&&pr.snapshot.net_amount_payable!=null?pr.snapshot.net_amount_payable:1))>0.004)return true; } // ₱0 PAID record alone doesn't keep them
   if(Number((c.reimbByStaff||{})[id]||0))return true;
   if(Number(((c.gaCtx||{}).byStaff||{})[id]||0))return true;
   return false;
 }
 async function runLedger(){
   const [start,end]=$('lgPeriod').value.split('|');if(!start||!end)return alert('Pick a pay period.');
-  const guardRun=LedgerLoadGuard.begin();
+  const guardRun=LedgerLoadGuard.begin();ledgerStatic=null;const snapKey=lgSnapKey();
   const fc=$('lgClient').value,fs=$('lgStaff').value;
   /* Fix 3 (2026-10-21): deactivated / terminated staff stay on the Ledger for their final
      period. Candidates = active staff + inactive staff whose term date is on/after the period
@@ -2862,6 +2864,7 @@ async function runLedger(){
     ledgerRows=ledgerRows.filter(r=>{const st=staffList.find(x=>x.id===r.staffId);if(!ncHideNow(st))return true;
       return Math.abs(Number(r.total)||0)>0.004||ledgerKeepInactive({...st,active:false,termination_date:null},start,end,ctx);});}
   renderLedgerTable(start,end);
+  ledgerAfterLiveRun(snapKey,guardRun);
 }
 /* value===null means this field doesn't apply to the current payout cutoff (e.g. Completion
    Bonus on an end-of-month payout) — shown as a plain dash, no input, nothing saved there. */
@@ -3112,6 +3115,73 @@ function renderLedgerLoadBanner(){
   b.style.display='';
   b.innerHTML='<b style="color:var(--rose)">⚠ Some payroll data didn\'t load — amounts below may be wrong and PAID is blocked.</b> Press <b>Run</b> again. If it keeps failing, check your internet or Supabase status.<br><span class="muted" style="font-size:12px">'+LedgerLoadGuard.errors.map(escapeHtml).join(' · ')+'</span>';
 }
+/* ---------- Ledger static view (2026-12-09) ----------
+   Every Run pulls ~11 Supabase queries (time entries + shifts for the whole period are the
+   heavy part). To save egress, admins see the LAST RUN as a saved, read-only view (kept in
+   this browser's localStorage) until they press Run again. The saved view pulls nothing:
+   no Supabase, no Render. PAID / Mark all as paid / edits stay blocked on it (via
+   LedgerLoadGuard) so nothing is ever saved from stale numbers. Admin only. */
+const LG_SNAP_KEY='lgSnap:v1';
+let ledgerStatic=null,lgChangeWired=false;
+function lgSnapKey(){return [$('lgPeriod').value||'',$('lgClient').value||'',$('lgStaff').value||''].join('#');}
+function lgSnapAll(){try{return JSON.parse(localStorage.getItem(LG_SNAP_KEY)||'{}')||{};}catch(_){return {};}}
+function lgCard(){const t=$('ledgerTable');return t?t.closest('#v-ledger > .card'):null;}
+function lgWhen(ms){return new Date(ms).toLocaleString('en-US',{timeZone:'Asia/Manila',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});}
+function lgStaticBar(html,tone){
+  const card=lgCard();if(!card)return;let b=$('lgStaticBar');
+  if(!html){if(b)b.remove();return;}
+  if(!b){b=document.createElement('div');b.id='lgStaticBar';card.children[0].insertAdjacentElement('afterend',b);}
+  const c=tone==='live'?'var(--teal)':'#5B8DEF';
+  b.style.cssText=`margin:8px 0 10px;padding:8px 12px;border-radius:8px;font-size:13px;border:1px solid ${c};background:${tone==='live'?'rgba(45,212,191,.08)':'rgba(91,141,239,.10)'}`;
+  b.innerHTML=html;
+}
+async function ledgerAfterLiveRun(key,run){
+  if(!me||me.role!=='admin')return;
+  try{await Promise.allSettled(window.__lgHooks||[]);}catch(_){}
+  if(run!==LedgerLoadGuard.run||key!==lgSnapKey())return; // a newer Run / filter change
+  if(!LedgerLoadGuard.ok()){lgStaticBar(null);return;} // never save a partial load
+  const card=lgCard();if(!card)return;
+  const html=[...card.children].slice(1).filter(n=>n.id!=='lgStaticBar').map(n=>n.outerHTML).join('');
+  const snap={at:Date.now(),html,rows:ledgerRows,detail:ledgerDetailRows};
+  const all=lgSnapAll();all[key]=snap;
+  Object.keys(all).sort((a,b)=>all[b].at-all[a].at).slice(6).forEach(k=>delete all[k]); // keep the 6 latest selections
+  try{localStorage.setItem(LG_SNAP_KEY,JSON.stringify(all));}
+  catch(_){try{localStorage.setItem(LG_SNAP_KEY,JSON.stringify({[key]:snap}));}catch(__){}}
+  lgStaticBar(`✅ <b>Live data</b> · run ${escapeHtml(lgWhen(snap.at))} · saved as the static view. Opening this tab later shows this run without pulling data until you press <b>Run</b>.`,'live');
+}
+function ledgerShowSnapshot(key){
+  if(!me||me.role!=='admin')return false;
+  const snap=lgSnapAll()[key];const card=lgCard();
+  if(!snap||!card)return false;
+  [...card.children].slice(1).forEach(n=>n.remove());
+  card.insertAdjacentHTML('beforeend',snap.html);
+  ledgerRows=snap.rows||[];ledgerDetailRows=snap.detail||[];ledgerStatic=snap;
+  LedgerLoadGuard.errors=['Static view: showing the saved last run. Press Run to load live data'];
+  card.querySelectorAll('#ledgerTable input,#ledgerTable button,#ledgerTable select').forEach(el=>{el.disabled=true;});
+  card.querySelectorAll('.ledger-day').forEach(b=>b.onclick=()=>showLedgerShiftInspector(b.dataset.staff,b.dataset.date));
+  const ma=$('lgMarkAllPaid');if(ma){ma.disabled=true;ma.title='Static view — press Run first';}
+  lgStaticBar(`📌 <b>Static view</b> · last run ${escapeHtml(lgWhen(snap.at))} · no data pulled. Edits and PAID are locked here. Press <b>Run</b> to refresh from the time tracker.`);
+  return true;
+}
+function ledgerOnSelectionChange(){
+  if(!me||me.role!=='admin')return;
+  if(ledgerShowSnapshot(lgSnapKey()))return;
+  if(ledgerRows.length)lgStaticBar('ℹ️ The table below is <b>not</b> for this selection. Press <b>Run</b> to load it.');
+}
+function ledgerOnEnter(){
+  if(!me||me.role!=='admin')return;
+  if(!lgChangeWired){lgChangeWired=true;['lgPeriod','lgClient','lgStaff'].forEach(id=>$(id)?.addEventListener('change',()=>setTimeout(ledgerOnSelectionChange,0)));}
+  if(ledgerRows.length&&!ledgerStatic)return; // already showing a live run this session
+  const all=lgSnapAll();let key=lgSnapKey();
+  if(!all[key]){ // fall back to the most recent run, and switch the filters to it
+    const latest=Object.keys(all).sort((a,b)=>all[b].at-all[a].at)[0];if(!latest)return;
+    const [per,cl,st]=latest.split('#');
+    if(![...$('lgPeriod').options].some(o=>o.value===per))return;
+    $('lgPeriod').value=per;$('lgClient').value=cl;refreshLedgerStaff();$('lgStaff').value=st;key=lgSnapKey();
+    if(key!==latest)return;
+  }
+  ledgerShowSnapshot(key);
+}
 function ledgerInactiveTag(id){
   const s=staffList.find(x=>x.id===id);
   if(!s||s.active)return '';
@@ -3143,8 +3213,8 @@ function renderLedgerTable(start,end){
     +`<td class="mono" style="color:var(--gold);font-weight:600">${r.total.toFixed(2)}</td>`
     +(window.TsAck?TsAck.cell(r):'')+sentEarlyCellHtml(r)+paidCellHtml(r)+`</tr>`).join(''):`<tr><td colspan="${me.role==='admin'?28:27}" class="muted">No staff match this filter. Press Run.</td></tr>`;
   if($('lgSentEarlyTh'))$('lgSentEarlyTh').classList.toggle('hide',me.role!=='admin');
-  window.TsAck?.afterLedger(start,end); // timesheet acknowledgement column + banner [2026-10-23]
-  wirePaidCheckboxes();wireSentEarlyCheckboxes();renderSentEarlyBanner();renderLedgerLoadBanner();updatePayAllButton();window.SalaryQR?.afterLedger();
+  window.__lgHooks=[window.TsAck?.afterLedger(start,end)]; // timesheet acknowledgement column + banner [2026-10-23]
+  wirePaidCheckboxes();wireSentEarlyCheckboxes();renderSentEarlyBanner();renderLedgerLoadBanner();updatePayAllButton();window.__lgHooks.push(window.SalaryQR?.afterLedger());
   $('ledgerTable').querySelectorAll('input.ledger-extra').forEach(inp=>{
     const baseline=inp.value;
     inp.onchange=async()=>{
@@ -3549,7 +3619,7 @@ function go(v){
   if(v==='v-sheets'){initSheetFilters();}
   if(v==='v-adherence'){initAdherenceFilters();} 
   if(v==='v-corr'){loadCorrections();}
-  if(v==='v-ledger'){initLedgerFilters();window.StaffCompletion?.init();} if(v==='v-invoice'){initInvoiceFilters();}
+  if(v==='v-ledger'){initLedgerFilters();window.StaffCompletion?.init();ledgerOnEnter();} if(v==='v-invoice'){initInvoiceFilters();}
   if(v==='v-earning'){initEarningFilters();}
   if(v==='v-cbonus'){window.CompletionBonus?.init();}
   if(v==='v-incentive'){window.GameAwards?.initAdmin();}
