@@ -126,6 +126,18 @@ export function planClientHolidays({ staff, clients, requests, leaves, worked, t
       }
     }
   }
+  // A staff member's own APPROVED leave (e.g. PTO on a Beltline UCH day, to get paid) wins over the auto tag.
+  // If the auto tag was there first, the leave day for their request may have been blocked
+  // (leave_days is unique per staff+date) — so re-create it once the auto tag is removed.
+  const restore = [];
+  const leaveFor = (sid, d) => leaves.find(l => l.staff_id === sid && l.date === d);
+  for (const r of autoReqs) {
+    if (r.status === 'rejected') continue;
+    const mine = requests.find(m => !autoIds.has(m.id) && m.staff_id === r.staff_id && ['approved', 'paid'].includes(m.status)
+      && m.start_date <= r.start_date && m.end_date >= r.start_date);
+    const l = leaveFor(r.staff_id, r.start_date);
+    if (mine && (!l || autoIds.has(l.request_id))) restore.push({ request_id: mine.id, staff_id: r.staff_id, date: r.start_date, type: mine.type });
+  }
   for (const r of autoReqs) {
     if (r.status === 'rejected') continue;
     const key = `${r.staff_id}|${r.start_date}`;
@@ -133,7 +145,7 @@ export function planClientHolidays({ staff, clients, requests, leaves, worked, t
     // past days stay as they were (payroll may already be closed) — except a recent day they actually worked
     if (r.start_date > today || (r.start_date >= from && worked.has(key))) remove.push(r.id);
   }
-  return { add, remove };
+  return { add, remove, restore };
 }
 
 export function registerClientHolidays(ctx) {
@@ -188,6 +200,10 @@ export function registerClientHolidays(ctx) {
         await admin.from('leave_days').delete().in('request_id', plan.remove);
         const { error } = await admin.from('requests').delete().in('id', plan.remove);
         if (error) console.error('Client holiday cleanup failed:', error.message); else removed = plan.remove.length;
+      }
+      for (const x of plan.restore || []) {
+        const { error } = await admin.from('leave_days').upsert(x, { onConflict: 'staff_id,date', ignoreDuplicates: true });
+        if (error) console.error('Client holiday restore failed:', error.message);
       }
       for (const a of plan.add) {
         const { data: r, error } = await admin.from('requests').insert({ staff_id: a.staff_id, type: a.type, start_date: a.date, end_date: a.date,
