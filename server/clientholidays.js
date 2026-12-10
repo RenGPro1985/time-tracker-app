@@ -37,6 +37,16 @@ export const CLIENT_HOLIDAYS = {
     { date: '2027-11-26', name: 'Friday After Thanksgiving', paid: false },
     { date: '2027-12-24', name: 'Christmas Day',             paid: true  },
   ],
+  // 2026 lists: only the days the office is CLOSED are tagged (open days = normal work).
+  // Rest of Dec 2026 only — earlier dates are already settled in payroll.
+  // Dec 26, 2026 (H2H closed, unpaid) is a Saturday — no shift, so not listed.
+  'H2H': [
+    { date: '2026-12-24', name: "Christmas Eve",              paid: true  },
+    { date: '2026-12-25', name: 'Christmas Day',              paid: true  },
+  ],
+  'BugBusters': [
+    { date: '2026-12-25', name: 'Christmas Day',              paid: true  },
+  ],
 };
 
 const phToday = () => new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
