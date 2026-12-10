@@ -214,7 +214,11 @@ export function registerCalendar(ctx) {
     const today = phDateOf(new Date()), from = addDays(today, -30), to = addDays(today, 365);
     const { data: days, error } = await admin.from('leave_days').select('request_id, staff_id, date, type').in('type', LEAVE_TYPES).gte('date', from).lte('date', to).limit(5000);
     if (error) throw error;
-    const groups = leaveGroups(days || []);
+    // auto client-holiday tags (server/clientholidays.js) are shown once per date as a "Client holiday"
+    // event instead of one Google event per staff member — keep them out of the per-person leave sync
+    const { data: autoReqs } = await admin.from('requests').select('id').like('reason', 'Auto · client holiday%').gte('end_date', from).lte('start_date', to).limit(5000);
+    const autoIds = new Set((autoReqs || []).map(r => String(r.id)));
+    const groups = leaveGroups((days || []).filter(d => !d.request_id || !autoIds.has(String(d.request_id))));
     const { data: synced, error: se } = await admin.from('calendar_leave_sync').select('*').gte('end_date', from).limit(5000);
     if (se) throw se;
     const have = new Map((synced || []).map(r => [r.leave_key, r]));
