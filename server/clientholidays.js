@@ -21,6 +21,20 @@
 export const AUTO_PREFIX = 'Auto · client holiday';
 const CAL_NOTE = 'auto-client-holiday:'; // calendar_events.notes marker → one event per client+date
 
+const BELTLINE_SC = [
+  { date: '2026-12-24', name: "Christmas Eve",               paid: false },
+  { date: '2026-12-25', name: 'Christmas Day',               paid: false },
+  { date: '2026-12-31', name: "New Year's Eve",              paid: false },
+  { date: '2027-01-01', name: "New Year's Day",              paid: false },
+  { date: '2027-03-29', name: 'Floating Day Off',            paid: false },
+  { date: '2027-05-31', name: 'Memorial Day',                paid: false },
+  { date: '2027-07-05', name: 'Independence Day (Observed)', paid: false },
+  { date: '2027-09-06', name: 'Labor Day',                   paid: false },
+  { date: '2027-11-25', name: 'Thanksgiving Day',            paid: false },
+  { date: '2027-12-24', name: "Christmas Eve",               paid: false },
+  { date: '2027-12-31', name: "New Year's Eve",              paid: false },
+];
+
 // keyed by client name (matched case-insensitively)
 export const CLIENT_HOLIDAYS = {
   'G Squared Funding': [
@@ -54,6 +68,11 @@ export const CLIENT_HOLIDAYS = {
     { date: '2027-11-26', name: 'Friday After Thanksgiving', paid: true  },
     { date: '2027-12-24', name: "Christmas Eve",              paid: true  },
   ],
+  // Beltline + SMB SC: nothing is paid — every CLOSED day is UCH (not an absence) [Rendy, 2026-12-10].
+  // 2027 = same holidays as their 2026 list. Floating Day Off = Easter Monday (Apr 6, 2026 → Mar 29, 2027).
+  // Labor Day uses the real US date (their 2026 sheet shows 09/01/26). Christmas Day 2027 is a Saturday (no shift).
+  'Beltline': BELTLINE_SC,
+  'SMB SC': BELTLINE_SC,
   'BugBusters': [
     { date: '2026-12-25', name: 'Christmas Day',              paid: true  },
     { date: '2027-01-01', name: "New Year's Day",            paid: true  },
@@ -97,10 +116,13 @@ export function planClientHolidays({ staff, clients, requests, leaves, worked, t
         if (s.hire_date && s.hire_date > h.date) continue;
         if (worked.has(`${s.id}|${h.date}`)) continue;
         if (covered(s.id, h.date)) continue;
-        const key = `${s.id}|${h.date}`;
-        want.add(key);
-        if (autoReqs.some(r => r.staff_id === s.id && r.start_date === h.date)) continue; // already there (any status — rejected = admin cancelled it)
-        add.push({ staff_id: s.id, date: h.date, type: h.paid ? 'pch' : 'uch', reason: reasonFor(client.name, h) });
+        const key = `${s.id}|${h.date}`, type = h.paid ? 'pch' : 'uch', reason = reasonFor(client.name, h);
+        const prev = autoReqs.find(r => r.staff_id === s.id && r.start_date === h.date);
+        // already there (any status — rejected = admin cancelled it). A FUTURE tag for a different
+        // client / paid-unpaid (staff moved clients, list edited) is replaced; past ones stay as paid out.
+        if (prev && (prev.status === 'rejected' || (prev.type === type && prev.reason === reason) || h.date <= today)) { want.add(key); continue; }
+        if (!prev) want.add(key);
+        add.push({ staff_id: s.id, date: h.date, type, reason });
       }
     }
   }
@@ -161,6 +183,12 @@ export function registerClientHolidays(ctx) {
 
       let added = 0, removed = 0;
       const now = new Date().toISOString();
+      // removals first: a replaced tag frees its leave_days slot (unique staff_id+date) for the new one
+      if (plan.remove.length) {
+        await admin.from('leave_days').delete().in('request_id', plan.remove);
+        const { error } = await admin.from('requests').delete().in('id', plan.remove);
+        if (error) console.error('Client holiday cleanup failed:', error.message); else removed = plan.remove.length;
+      }
       for (const a of plan.add) {
         const { data: r, error } = await admin.from('requests').insert({ staff_id: a.staff_id, type: a.type, start_date: a.date, end_date: a.date,
           reason: a.reason, status: 'approved', reviewed_at: now }).select('id').single();
@@ -168,11 +196,6 @@ export function registerClientHolidays(ctx) {
         const { error: le2 } = await admin.from('leave_days').upsert({ request_id: r.id, staff_id: a.staff_id, date: a.date, type: a.type }, { onConflict: 'staff_id,date', ignoreDuplicates: true });
         if (le2) console.error('Client holiday leave day failed:', le2.message);
         added++;
-      }
-      if (plan.remove.length) {
-        await admin.from('leave_days').delete().in('request_id', plan.remove);
-        const { error } = await admin.from('requests').delete().in('id', plan.remove);
-        if (error) console.error('Client holiday cleanup failed:', error.message); else removed = plan.remove.length;
       }
       await syncCalendar(clients || [], today);
       return (last = { ok: true, at: now, added, removed });
