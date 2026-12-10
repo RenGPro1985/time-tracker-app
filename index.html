@@ -1160,7 +1160,7 @@ Juan Dela Cruz, juan.delacruz, juan@company.com"></textarea>
 <tr><td style="width:26px"><input type="checkbox" id="civInternetOn"></td><td><b>Internet / Fiber Share</b><div class="muted" style="font-size:11px">Flat cost line on every invoice</div></td><td style="text-align:right"><input type="number" step="0.01" min="0" id="civInternetAmt" style="width:110px" placeholder="$/period"></td></tr>
 <tr><td><input type="checkbox" id="civThirteenthOn"></td><td><b>13th Month Pay Portion</b><div class="muted" style="font-size:11px">Per-staff amount for each bi-weekly invoice. New/termed staff: (this amount ÷ 10) \u00d7 days present in the cutoff.</div></td><td style="text-align:right"><input type="number" step="0.01" min="0" id="civThirteenthAmt" style="width:110px" placeholder="$/staff / cutoff"></td></tr>
 <tr><td><input type="checkbox" id="civAllowanceOn"></td><td><b>Allowance</b><div class="muted" style="font-size:11px">Per staff, per month, prorated to cutoff — auto-calculated, editable per invoice</div></td><td style="text-align:right"><input type="number" step="0.01" min="0" id="civAllowanceRate" style="width:110px" placeholder="$/mo"></td></tr>
-<tr><td><input type="checkbox" id="civHolidayOn"></td><td><b>Holiday Pay</b><div class="muted" style="font-size:11px">Rate per staff — admin types the staff count on the invoice itself, total = count × rate</div></td><td style="text-align:right"><input type="number" step="0.01" min="0" id="civHolidayRate" style="width:110px" placeholder="$/staff"></td></tr>
+<tr><td><input type="checkbox" id="civHolidayOn"></td><td><b>PH Holiday</b><div class="muted" style="font-size:11px">Rate per staff who reported on a billable PH holiday (default $10). From the Dec 9, 2026 invoice it is automatic for every client — the checkbox only affects older invoices.</div></td><td style="text-align:right"><input type="number" step="0.01" min="0" id="civHolidayRate" style="width:110px" placeholder="$/staff"></td></tr>
 </tbody></table><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;margin:14px 0 6px">Invoice Numbering</div><div class="row" style="gap:14px;flex-wrap:wrap"><div style="flex:1;min-width:160px"><label style="font-size:11px;color:var(--muted);text-transform:uppercase" id="civStartingNumLbl">Invoice # for the selected pay period</label><input type="number" min="1" step="1" id="civStartingNum" style="width:100%"><div class="muted" style="font-size:11px;margin-top:4px">Goes up by 1 every bi-weekly period after this one.</div></div><div style="flex:1;min-width:160px"><label style="font-size:11px;color:var(--muted);text-transform:uppercase">Last invoice issued for this client</label><input type="text" id="civNextNum" disabled style="width:100%"></div></div><div class="row" style="justify-content:flex-end;margin-top:14px;gap:8px"><button class="btn btn-ghost" id="civSettingsCancel">Cancel</button><button class="btn btn-gold" id="civSettingsSave">Save Settings</button></div><div class="muted" id="civSettingsMsg" style="font-size:12px;margin-top:8px;min-height:14px"></div></div></div><section id="v-earning" class="hide grid" style="gap:16px">
       <div class="row pay-sub hide" id="paySub_earning" style="gap:6px;flex-wrap:wrap"><button class="btn btn-ghost" onclick="go('v-sheets')">📄 Admin Timesheets</button><button class="btn btn-ghost" onclick="go('v-ledger')">🧾 Contractor Ledger</button><button class="btn btn-ghost" onclick="go('v-invoice')">📄 Client Invoice</button><button class="btn btn-ghost" onclick="go('v-cbonus')">🏅 Completion Bonus</button><button class="btn btn-ghost" onclick="go('v-incentive')">🏆 Incentive/Contest Award</button><button class="btn btn-ghost" onclick="go('v-expense')">🧾 SMBVS Expense</button><button class="btn btn-gold" onclick="go('v-earning')">💰 SMB PH Earning</button></div><div class="card"><div class="hdr"><h3 style="font-size:15px">SMB PH Earning</h3><div class="row"><select id="egPeriod" style="width:auto"></select><input type="number" id="egFx" placeholder="FX (₱ per $1)" step="0.0001" min="0.0001" style="width:130px"><button class="btn btn-ghost" id="egSaveFx">Save FX</button><button class="btn btn-ghost" id="egRun">Run preview</button><button class="btn btn-gold" id="egLockBtn" disabled>LOCK IN</button></div></div><div id="egTilesSlot"></div><div id="egTrueRoi"></div><div class="muted" style="font-size:12px;margin-bottom:8px">Admin-only, immutable per-semi-monthly-period snapshot: hours, USD rate, FX, Staff Earning (Contractor Ledger Net Amount Payable + Adjustments Subtotal), VSPH, ROI (VSPH − Staff Earning) and margin for <b>every active staff member relevant to the period</b> — independent of any filter, always the full roster. LOCK IN never performs a payment/deduction action and is separate from the PAID checkbox on the Contractor Ledger. Once locked, a period cannot be re-locked, unlocked, or edited — a correction needs a separately-approved revision flow, not this tab.</div><div class="muted" style="font-size:12px;margin-bottom:8px">Order: Beltline → G Squared → H2H → BugBusters → SC → other clients (A–Z). Longest tenure first within each client; missing hire dates last. Locked records retain their saved client assignment; tenure ordering uses the current staff hire date.</div><div id="egAggMargin" class="eg-tiles"><span class="muted" style="font-size:12px">—</span></div><div id="egStatus" class="note" style="margin-bottom:8px"></div><div class="sticky-scroll"><table class="freeze-table"><thead><tr><th class="sticky-col">Staff</th><th>Client</th><th>Hours</th><th>USD Rate</th><th title="Contractor Ledger Net Amount Payable + Adjustments Subtotal">Staff Earning</th><th title="Hours × USD rate × FX">Hourly VSPH</th><th class="eg-new" title="Client-invoice staff allowance, split by days across the bi-weekly invoices that overlap this period, each at that invoice's cutoff FX (₱60 if no FX saved). 13th month is not included here — see YTD &amp; YEB.">Allowance<br><span style="font-weight:400;font-size:10.5px">split by days</span></th><th class="eg-new">VSPH Total</th><th>ROI</th><th>Margin %</th></tr></thead><tbody id="egTable"></tbody></table></div></div><div class="hide" id="egConfirmOverlay" style="position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:50"><div class="card" style="max-width:520px"><h3 style="font-size:15px">Confirm LOCK IN</h3><div id="egConfirmDetail" class="muted" style="font-size:13px;margin:10px 0"></div><div class="muted" style="font-size:12px;margin-bottom:10px">This freezes hours/USD/FX/Staff Earning/VSPH/ROI/margin/name/client/staffId for <b>every</b> relevant active staff member for this period, forever. There is no unlock or delete. Confirm the period and phase above are correct before continuing.</div><div id="egConfirmMsg" class="muted" style="font-size:12px;min-height:16px"></div><div class="row" style="justify-content:flex-end;gap:8px"><button class="btn btn-ghost" id="egConfirmCancel">Cancel</button><button class="btn btn-gold" id="egConfirmYes">LOCK IN this period</button></div></div></div></section><section id="v-req" class="hide grid" style="gap:16px"><div class="req-sub" id="reqStaffSubBar"><button class="btn btn-gold" data-onsub="mine">🧾 My Requests</button><button class="btn btn-ghost" data-onsub="office">🧴 Office Necessities</button><button class="btn btn-ghost" id="reqSubCoe">📜 Certificate</button></div><div id="onStaff" class="grid hide" style="gap:16px"></div><div id="coeStaff" class="grid hide" style="gap:16px"></div><div class="grid" style="grid-template-columns:repeat(3,1fr)"><div class="stat"><div class="k">PTO balance</div><div class="v" id="reqPto">—</div></div><div class="stat"><div class="k">Salary advance balance</div><div class="v" style="color:var(--gold)" id="reqSalAdvBal">—</div></div><div class="stat"><div class="k">Cash advance balance</div><div class="v" style="color:var(--gold)" id="reqCashAdvBal">—</div></div></div><div class="card"><div class="hdr"><h3 style="font-size:15px">New request</h3></div><div class="row" style="align-items:flex-end"><div style="flex:0 0 200px"><label>Type</label><select id="reqType"><option value="pto">Paid Time Off</option><option value="pch">Paid Client Holiday</option><option value="uch">Unpaid Client Holiday</option><option value="planned_absence">Planned Absence</option><option value="sick_leave">🤒 Sick Leave</option><option value="half_day">🌓 Half Day</option><option value="reimbursement">🧾 Reimbursement</option><option value="salary_advance">Salary Advance</option><option value="cash_advance">Cash Advance</option></select></div><div id="reqPtoFields" class="row" style="flex:1;gap:10px"><div style="flex:1"><label>From</label><input type="date" id="reqStart"></div><div style="flex:1"><label>To</label><input type="date" id="reqEnd"></div></div><div id="reqAmtFields" class="hide" style="flex:0 0 160px"><label>Amount (₱)</label><input type="number" id="reqAmount" min="0" step="0.01"></div><div id="reqCutoffFields" class="hide" style="flex:0 0 170px"><label>Repay over (cutoffs)</label><input type="number" id="reqCutoffs" min="1" step="1" value="1"></div></div><div style="margin-top:10px"><label>Reason / note (required)</label><input id="reqReason" placeholder="e.g. Family emergency" style="width:100%"></div><div id="rfSickNote" class="hide note" style="margin-top:10px;font-size:12.5px">Sick days are <b>unpaid</b>. This is for your record and for client documentation — the days show as <b>SL</b>.</div><div id="rfPickWrap" class="hide" style="margin-top:10px"><label id="rfPickLbl">Files</label><input type="file" id="rfPick" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.heic,.heif" style="width:100%"><div id="rfPickList"></div><div class="muted" style="font-size:11.5px;margin-top:4px">🔒 Only you and Sir Rendy can open your files · photo or PDF · max 10 MB each</div></div><div class="row" style="margin-top:10px"><button class="btn btn-gold" id="reqSubmit">Send request</button><span class="muted" id="reqMsg" style="font-size:12px"></span></div></div><div class="card"><div class="hdr"><h3 style="font-size:15px">My request history</h3></div><table><thead><tr><th>Requested</th><th>Type</th><th>Details</th><th>Reason</th><th>Rejection reason</th><th>Status</th></tr></thead><tbody id="reqHistory"></tbody></table></div><div class="card" id="rfMyFilesCard"><div class="hdr"><h3 style="font-size:15px">📎 My files</h3><span class="muted" style="font-size:12px">Medcerts, receipts and EOD attachments · only you and Sir Rendy can open them</span></div><table><thead><tr><th>Uploaded</th><th>File</th><th>For</th><th>Status</th></tr></thead><tbody id="rfMyFiles"></tbody></table></div><div class="card" id="reqDeductionsCard"><div class="hdr"><h3 style="font-size:15px">Upcoming deductions</h3></div><table><thead><tr><th>Cutoff date</th><th>Type</th><th>Amount</th><th>Status</th></tr></thead><tbody id="reqDeductions"></tbody></table></div></section><section id="v-reqadmin" class="hide grid" style="gap:16px"><div class="req-sub" id="reqSubBar"><button class="btn btn-gold" data-req-sub="money">💸 SA/CA Requests<span class="bb-badge hide" id="reqSubCnt_money"></span></button><button class="btn btn-ghost" data-req-sub="leave">🏖️ PTO Requests<span class="bb-badge hide" id="reqSubCnt_leave"></span></button><button class="btn btn-ghost" id="reqSubOffice">🧴 Office Necessities<span class="bb-badge hide" id="reqSubCnt_office" style="margin-left:6px"></span></button><button class="btn btn-ghost" id="reqSubCoeAdmin">📜 Certificates<span class="bb-badge hide" id="reqSubCnt_coe" style="margin-left:6px"></span></button></div><div id="onAdmin" class="grid hide" style="gap:16px"></div><div id="coeAdmin" class="grid hide" style="gap:16px"></div><div class="card"><div class="hdr"><h3 style="font-size:15px" id="reqAdminTitle">SA/CA requests</h3><select id="reqFilter" style="width:auto"><option value="pending">Pending</option><option value="all">All</option></select></div><div id="reqLeaveFilters" class="row hide" style="gap:8px;flex-wrap:wrap;align-items:flex-end;margin:0 0 10px"><div style="flex:1 1 200px"><label>Staff</label><select id="reqFName" style="width:100%"><option value="">All staff</option></select></div><div style="flex:0 1 160px"><label>Leave dates from</label><input type="date" id="reqFFrom"></div><div style="flex:0 1 160px"><label>to</label><input type="date" id="reqFTo"></div><button class="btn btn-ghost" id="reqFClear">Clear</button><span class="muted" id="reqFCount" style="font-size:12px"></span></div><div class="sticky-scroll"><table><thead><tr><th>Requested</th><th>Staff</th><th>Type</th><th>Details</th><th>Reason</th><th>Rejection reason</th><th>Status</th><th></th></tr></thead><tbody id="reqAdminTable"></tbody></table></div></div><div class="card" id="dedAdminCard"><div class="hdr"><h3 style="font-size:15px">Scheduled advance deductions</h3><select id="dedFilter" style="width:auto"><option value="scheduled">Upcoming</option><option value="all">All</option></select></div><div class="muted" style="font-size:11px;margin:0 0 10px">Read-only history. A deduction becomes "deducted" automatically, and only, when that staff member's cutoff is marked PAID on the Contractor Ledger — manage Fee Advances and running balances under PHP Adjustments → 💳 Fee Advances.</div><div class="sticky-scroll"><table><thead><tr><th>Cutoff date</th><th>Staff</th><th>Reason</th><th>Amount</th><th>Status</th></tr></thead><tbody id="dedAdminTable"></tbody></table></div></div></section><section id="v-portal" class="hide grid" style="gap:16px">
   <!-- PM BULLETIN BOARD (announcements) -->
@@ -6926,6 +6926,64 @@ function civDefaultSettings(clientId){
     holiday_pay_on:false, holiday_pay_rate:10,
     starting_invoice_number:1, current_invoice_number:null};
 }
+/* ---------- PH Holiday billing [Rendy, 2026-12-10] ----------
+   Every client is billed $10 per staff who REPORTED (billable hours > 0, not a leave)
+   on a shift that STARTS on a billable PH holiday (PHT shift date, same as the grid).
+   Only holidays Deel recognizes AND that Rendy picked (Christmas Eve is not on Deel's
+   list, so it is not billed). Automatic from the Dec 9, 2026 invoice on; older invoices
+   keep their old manual Holiday Pay line so already-sent totals never change.
+   To change the list later, edit PH_BILLABLE_HOLIDAYS. */
+const PH_HOLIDAY_AUTO_FROM='2026-12-09';
+const PH_HOLIDAY_RATE_DEFAULT=10;
+const PH_BILLABLE_HOLIDAYS={
+  '2026-11-30':'Bonifacio Day','2026-12-08':'Immaculate Conception','2026-12-25':'Christmas Day',
+  '2026-12-30':'Rizal Day','2026-12-31':'Last Day of the Year',
+  '2027-01-01':"New Year's Day",'2027-03-25':'Maundy Thursday','2027-03-26':'Good Friday',
+  '2027-04-09':'Araw ng Kagitingan','2027-08-30':'National Heroes Day','2027-11-01':"All Saints' Day",
+  '2027-11-02':"All Souls' Day",'2027-11-30':'Bonifacio Day','2027-12-08':'Immaculate Conception',
+  '2027-12-30':'Rizal Day','2027-12-31':'Last Day of the Year'};
+/* Holidays missed on an earlier invoice, billed on a later one. Nov 30 + Dec 8, 2026
+   were not billed on the Nov 25-Dec 8 invoice -> billed on the Dec 9-22 invoice. */
+const PH_HOLIDAY_CATCHUP=[{onInvoiceStart:'2026-12-09',from:'2026-11-25',to:'2026-12-08',missed:'Nov 25–Dec 8'}];
+function phR2(n){ return Math.round((Number(n)||0)*100)/100; }
+function phHolidaysIn(start,end){ return Object.keys(PH_BILLABLE_HOLIDAYS).filter(d=>d>=start&&d<=end).sort(); }
+function phHolidayRate(st){ const r=Number(st&&st.holiday_pay_rate); return r>0?r:PH_HOLIDAY_RATE_DEFAULT; }
+function phShortDate(iso){ return new Date(iso+'T00:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'}); }
+/* Pure: staff ids who reported on each date (hours > 0 and no leave), same math as the invoice grid. */
+function phReportedOnDays(o){
+  const {people,clientOf,ents,sdm,ssm,adjMap,leaveMap,dates}=o; const out={}; dates.forEach(d=>out[d]=[]);
+  people.forEach(s=>{
+    const byDay={}; ents.filter(e=>e.staff_id===s.id).forEach(e=>{const d=shiftDateOf(e,sdm);(byDay[d]=byDay[d]||[]).push(e);});
+    const client=clientOf(s);
+    dates.forEach(d=>{
+      const key=s.id+'|'+d; if(leaveMap[key]) return;
+      let h; if(Object.prototype.hasOwnProperty.call(adjMap,key)) h=Number(adjMap[key]);
+      else{ const w=shiftWindowFor(client,d); h=summarize(byDay[d]||[],null,w,spanFor(byDay[d]||[],ssm)).billable/60; }
+      if(phR2(h)>0) out[d].push(s.id);
+    });
+  });
+  return out;
+}
+/* Catch-up counts for an invoice that starts on invStart: {clientId:[{date,count}]} (one fetch). */
+async function phCatchupCounts(invStart,clientIds){
+  const res={}; const cu=PH_HOLIDAY_CATCHUP.filter(c=>c.onInvoiceStart===invStart);
+  if(!cu.length) return res;
+  for(const c of cu){
+    const dates=phHolidaysIn(c.from,c.to); if(!dates.length) continue;
+    const people=(staffList||[]).filter(s=>clientIds.includes(s.client_id)&&civEmploymentDays(s,c.from,c.to)>0);
+    if(!people.length) continue;
+    const ids=people.map(s=>s.id), lo=dates[0], hi=dates[dates.length-1];
+    const [ents,shifts,adj,leaves]=await Promise.all([fetchEntriesRange(lo,hi,ids),fetchShiftsRange(lo,hi,ids),fetchAdjustments(lo,hi,ids),fetchLeaveDays(lo,hi,ids)]);
+    const adjMap={}; adj.forEach(a=>adjMap[a.staff_id+'|'+a.work_date]=Number(a.hours));
+    const leaveMap={}; leaves.forEach(l=>leaveMap[l.staff_id+'|'+l.date]=l.type);
+    clientIds.forEach(cid=>{
+      const mine=people.filter(s=>s.client_id===cid); if(!mine.length) return;
+      const rep=phReportedOnDays({people:mine,clientOf:()=>clients.find(x=>x.id===cid),ents,sdm:buildShiftDateMap(shifts),ssm:buildShiftSpanMap(shifts),adjMap,leaveMap,dates});
+      (res[cid]=res[cid]||[]).push(...dates.map(d=>({date:d,count:rep[d].length,missed:c.missed})));
+    });
+  }
+  return res;
+}
 async function fetchClientInvoiceSettings(clientId, force){
   if(!force && civSettingsCache[clientId]) return civSettingsCache[clientId];
   const {data,error}=await sb.from('client_invoice_settings').select('*').eq('client_id',clientId).maybeSingle();
@@ -7028,15 +7086,39 @@ async function runClientInvoice(){
     const {perStaff:thirteenthPerStaff,staffEquivalent:eligibleStaffEquivalent,total:thirteenthVal} = thirteenth;
     const thirteenthLegacyNote = thirteenth.legacyInUse
       ? `<div class="muted" style="font-size:11px;margin-top:4px">Existing saved invoice-total override (${civMoney(thirteenth.legacyTotal)}) is preserved. Edit the per-staff amount above to apply the new per-staff proration rule.</div>` : '';
-    const holidayCount = civInvoiceRow && civInvoiceRow.holiday_staff_count!==null && civInvoiceRow.holiday_staff_count!==undefined
+    const holidayOverride = civInvoiceRow && civInvoiceRow.holiday_staff_count!==null && civInvoiceRow.holiday_staff_count!==undefined
       ? Number(civInvoiceRow.holiday_staff_count) : null;
-    const holidayRate = Number(settings.holiday_pay_rate||0);
-    const holidayTotal = settings.holiday_pay_on && holidayCount ? holidayCount*holidayRate : 0;
+    const phAuto = start>=PH_HOLIDAY_AUTO_FROM; /* PH Holiday auto-billing [Rendy, 2026-12-10] */
+    const holidayRate = phAuto ? phHolidayRate(settings) : Number(settings.holiday_pay_rate||0);
+    let holidayCount = holidayOverride, holidayTotal = 0, phLines = [], catchLines = [];
+    if(phAuto){
+      phLines = phHolidaysIn(start,end).map(d=>({date:d,count:civGridHolidayCounts[d]||0}));
+      const autoCount = phLines.reduce((a,l)=>a+l.count,0);
+      holidayCount = holidayOverride!==null ? holidayOverride : autoCount;
+      catchLines = ((await phCatchupCounts(start,[clientId]))[clientId])||[];
+      if(myGen!==civGen) return;
+      const catchCount = catchLines.reduce((a,l)=>a+l.count,0);
+      holidayTotal = phR2((phLines.length?holidayCount:0)*holidayRate + catchCount*holidayRate);
+    } else {
+      holidayTotal = settings.holiday_pay_on && holidayCount ? holidayCount*holidayRate : 0;
+    }
     const ptoBilled = clientBillsPtoHours(client); /* Beltline / BugBusters / H2H: PTO billed as hours above */
     const paidLeaves = ptoBilled ? 0 : (civInvoiceRow ? Number(civInvoiceRow.paid_leaves_amount||0) : 0);
 
     let payHtml='';
-    if(settings.holiday_pay_on){
+    if(phAuto){
+      const nm=d=>escapeHtml(PH_BILLABLE_HOLIDAYS[d]||'');
+      phLines.forEach(l=>{
+        payHtml += `<tr><td>PH Holiday \u2014 ${phShortDate(l.date)} (${nm(l.date)}) \u00b7 ${l.count} staff reported \u00d7 ${civMoney(holidayRate)}</td><td class="mono" style="text-align:right">${holidayOverride!==null?'<span class="muted">\u2014</span>':civMoney(l.count*holidayRate)}</td></tr>`;
+      });
+      if(phLines.length){
+        payHtml += `<tr><td style="padding-left:24px;color:var(--muted)">PH Holiday staff count override: <input type="number" min="0" step="1" id="civHolidayCount" style="width:70px" value="${holidayOverride===null?'':holidayOverride}" placeholder="${phLines.reduce((a,l)=>a+l.count,0)}"> <span style="font-size:11px">blank = auto from the grid</span></td><td class="mono" style="text-align:right">${holidayOverride!==null?civMoney(holidayOverride*holidayRate):''}</td></tr>`;
+      }
+      catchLines.forEach(l=>{
+        payHtml += `<tr><td>PH Holiday \u2014 ${phShortDate(l.date)} (${nm(l.date)}) <span class="pill" style="font-size:10px;padding:2px 8px">catch-up \u00b7 missed on ${escapeHtml(l.missed)} invoice</span> \u00b7 ${l.count} staff reported \u00d7 ${civMoney(holidayRate)}</td><td class="mono" style="text-align:right">${civMoney(l.count*holidayRate)}</td></tr>`;
+      });
+    }
+    else if(settings.holiday_pay_on){
       payHtml += `<tr><td>Holiday Pay \u2014 staff affected: <input type="number" min="0" step="1" id="civHolidayCount" style="width:70px" value="${holidayCount===null?'':holidayCount}" placeholder="0"> \u00d7 ${civMoney(holidayRate)}/staff</td><td class="mono" style="text-align:right">${civMoney(holidayTotal)}</td></tr>`;
     }
     payHtml += `<tr><td>Allowance ${settings.allowance_on?`(auto: ${activeCount} staff \u00d7 ${civMoney(settings.allowance_rate)}/mo) \u2014 override:`:''} ${settings.allowance_on?`<input type="number" min="0" step="0.01" id="civAllowanceOverride" style="width:90px" value="${allowanceVal.toFixed(2)}">`:'<span class="muted">off</span>'}</td><td class="mono" style="text-align:right">${civMoney(allowanceVal)}</td></tr>`;
@@ -7089,7 +7171,12 @@ async function runClientInvoice(){
     /* PDF model: exactly what this run shows on screen [Rendy DM, 2026-10-13] */
     { const lines=[];
       if(settings.internet_share_on) lines.push({label:'Fiber Internet',amount:internetTotal});
-      if(settings.holiday_pay_on) lines.push({label:`Holiday Pay (${holidayCount||0} staff x ${civPdfMoney(holidayRate)})`,amount:holidayTotal});
+      if(phAuto){
+        if(holidayOverride!==null && phLines.length) lines.push({label:`PH Holiday (${holidayOverride} staff x ${civPdfMoney(holidayRate)})`,amount:phR2(holidayOverride*holidayRate)});
+        else phLines.forEach(l=>{ if(l.count) lines.push({label:`PH Holiday - ${phShortDate(l.date)} ${PH_BILLABLE_HOLIDAYS[l.date]} (${l.count} staff x ${civPdfMoney(holidayRate)})`,amount:phR2(l.count*holidayRate)}); });
+        catchLines.forEach(l=>{ if(l.count) lines.push({label:`PH Holiday catch-up - ${phShortDate(l.date)} ${PH_BILLABLE_HOLIDAYS[l.date]} (${l.count} staff x ${civPdfMoney(holidayRate)})`,amount:phR2(l.count*holidayRate)}); });
+      }
+      else if(settings.holiday_pay_on) lines.push({label:`Holiday Pay (${holidayCount||0} staff x ${civPdfMoney(holidayRate)})`,amount:holidayTotal});
       if(settings.allowance_on) lines.push({label:'Allowance',amount:allowanceVal});
       if(settings.thirteenth_month_on){
         if(thirteenth.legacyInUse) lines.push({label:'13th Month Portion',amount:thirteenthVal});
@@ -7186,6 +7273,7 @@ async function downloadClientInvoicePdf(){
 
 const CIV_HIRE_DATE_DISPLAY={gretchenmiranda:'2026-01-02'}; /* invoice-display-only hire dates */
 let civGridPtoDays=0; /* PTO days shown in the last-rendered invoice grid */
+let civGridHolidayCounts={}; /* billable PH holiday date -> staff who reported (last-rendered grid) */
 async function renderInvoiceDailyGrid(clientId,start,end,people){
   const head=$('civGridHead'), body=$('civGridBody');
   if(!head||!body) return {};
@@ -7197,7 +7285,7 @@ async function renderInvoiceDailyGrid(clientId,start,end,people){
     return o?Object.assign({},s,{hire_date:o}):s;
   }));
   const gridHrsByStaff={};
-  civGridPtoDays=0; civGridPresentDays={};
+  civGridPtoDays=0; civGridPresentDays={}; civGridHolidayCounts={};
   const [ents,shifts] = await Promise.all([fetchEntriesRange(start,end,people.map(s=>s.id)),fetchShiftsRange(start,end,people.map(s=>s.id))]);
   const sdm = buildShiftDateMap(shifts), ssm = buildShiftSpanMap(shifts);
   const adj = await fetchAdjustments(start,end,people.map(s=>s.id));
@@ -7234,6 +7322,7 @@ async function renderInvoiceDailyGrid(clientId,start,end,people){
       else{ const w=shiftWindowFor(client,d); const sum=summarize(byDay[d]||[],null,w,spanFor(byDay[d]||[],ssm)); hrs=sum.billable/60; }
       hrs=Math.round(hrs*100)/100;
       totalHrs+=hrs; if(hrs>0) presentCount++;
+      if(hrs>0&&PH_BILLABLE_HOLIDAYS[d]) civGridHolidayCounts[d]=(civGridHolidayCounts[d]||0)+1;
       pdfCells.push({t:hrs?hrs.toFixed(2):'-',leave:false});
       return `<td class="num mono">${hrs?hrs.toFixed(2):'\u2014'}</td>`;
     }).join('');
@@ -7379,7 +7468,15 @@ function ctsBuildModel(o){
     const activeCount=rows.filter(r=>r.staff.active).length;
     if(st.allowance_on){ const ov=inv&&inv.allowance_override!=null?Number(inv.allowance_override):null;
       allowAuto+= ov!=null?ov:activeCount*Number(st.allowance_rate||0); }
-    if(st.holiday_pay_on&&inv&&inv.holiday_staff_count!=null) holAuto+=Number(inv.holiday_staff_count)*Number(st.holiday_pay_rate||0);
+    if(start>=PH_HOLIDAY_AUTO_FROM){ /* PH Holiday, same as the Client Invoice [Rendy, 2026-12-10] */
+      const rate=phHolidayRate(st), hols=phHolidaysIn(start,end);
+      if(hols.length){
+        if(inv&&inv.holiday_staff_count!=null) holAuto+=Number(inv.holiday_staff_count)*rate;
+        else hols.forEach(d=>{ const i=days.indexOf(d); if(i>=0) holAuto+=rows.filter(r=>r.cells[i]&&Number(r.cells[i].hrs)>0).length*rate; });
+      }
+      const cu=(o.phCatchup||{})[cid]; if(cu) holAuto+=cu.reduce((a,l)=>a+l.count,0)*rate;
+    }
+    else if(st.holiday_pay_on&&inv&&inv.holiday_staff_count!=null) holAuto+=Number(inv.holiday_staff_count)*Number(st.holiday_pay_rate||0);
     groups.push({clientId:cid, clientName:client.name||'', billsPto, rows, subPh:ctsR2(sPh), subVs:ctsR2(sVs)});
     gPh+=sPh; gVs+=sVs;
   });
@@ -7421,7 +7518,9 @@ async function runClientTimesheet(){
       notes=data&&data[0]?data[0].notes:null; }
     if(notes==null) notes=CTS_DEFAULT_NOTES;
     if(my!==ctsGen) return;
-    ctsModel=ctsBuildModel({start,end,people,ents,sdm,ssm,adjMap,leaveMap,days,invSettings,invRows,saved,notes});
+    const phCatchup = start>=PH_HOLIDAY_AUTO_FROM ? await phCatchupCounts(start,[...new Set(people.map(s=>s.client_id))]) : {};
+    if(my!==ctsGen) return;
+    ctsModel=ctsBuildModel({start,end,people,ents,sdm,ssm,adjMap,leaveMap,days,invSettings,invRows,saved,notes,phCatchup});
     ctsModel.tableMissing=tableMissing;
     /* Payroll # = Beltline's invoice # for this same bi-weekly period [Rendy, 2026-12-08] */
     { const belt=clients.find(c=>/beltline/i.test(c.name||'')); const bi=belt&&invRows[belt.id];
