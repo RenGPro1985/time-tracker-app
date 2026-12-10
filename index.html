@@ -5679,6 +5679,16 @@ async function createLeaveDays(r){
   const days=weekdaysInRange(r.start_date,r.end_date);
   if(!days.length) return;
   const rows=days.map(date=>({request_id:r.id,staff_id:r.staff_id,date,type:r.type}));
+  /* Staff's own leave beats an automatic client-holiday tag (e.g. PTO on a Beltline UCH day so it's paid):
+     clear the auto PCH/UCH on those dates first, or the unique(staff_id,date) slot would block this
+     request's leave day. [Rendy, 2026-12-10] */
+  if(!String(r.reason||'').startsWith('Auto · client holiday')){
+    try{
+      const {data:autos}=await sb.from('requests').select('id').eq('staff_id',r.staff_id).like('reason','Auto · client holiday%').in('start_date',days);
+      const ids=(autos||[]).map(a=>a.id);
+      if(ids.length){ await sb.from('leave_days').delete().in('request_id',ids); await sb.from('requests').delete().in('id',ids); }
+    }catch(_){}
+  }
   const {error}=await sb.from('leave_days').upsert(rows,{onConflict:'staff_id,date',ignoreDuplicates:true});
   if(error){
     if(isMissingTableError(error)) alert('Request approved, but the leave_days table isn\'t set up on this database yet — ask an admin to run the leave_days migration in the Supabase SQL Editor.');
