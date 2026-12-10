@@ -40,12 +40,28 @@ export const CLIENT_HOLIDAYS = {
   // 2026 lists: only the days the office is CLOSED are tagged (open days = normal work).
   // Rest of Dec 2026 only — earlier dates are already settled in payroll.
   // Dec 26, 2026 (H2H closed, unpaid) is a Saturday — no shift, so not listed.
+  // 2027 = same holidays as their 2026 lists, dates moved to 2027 [Rendy, 2026-12-10].
+  // Dec 25–26, 2027 fall on Sat/Sun (no shift). Bug Busters: Christmas observed Fri Dec 24
+  // (US federal rule, as their 2026 list does for Independence Day).
   'H2H': [
     { date: '2026-12-24', name: "Christmas Eve",              paid: true  },
     { date: '2026-12-25', name: 'Christmas Day',              paid: true  },
+    { date: '2027-01-01', name: "New Year's Day",            paid: true  },
+    { date: '2027-05-31', name: 'Memorial Day',              paid: true  },
+    { date: '2027-07-05', name: 'Independence Day (Observed)', paid: true },
+    { date: '2027-09-06', name: 'Labor Day',                 paid: true  },
+    { date: '2027-11-25', name: 'Thanksgiving Day',          paid: true  },
+    { date: '2027-11-26', name: 'Friday After Thanksgiving', paid: true  },
+    { date: '2027-12-24', name: "Christmas Eve",              paid: true  },
   ],
   'BugBusters': [
     { date: '2026-12-25', name: 'Christmas Day',              paid: true  },
+    { date: '2027-01-01', name: "New Year's Day",            paid: true  },
+    { date: '2027-05-31', name: 'Memorial Day',              paid: true  },
+    { date: '2027-07-05', name: 'Independence Day (Observed)', paid: true },
+    { date: '2027-09-06', name: 'Labor Day',                 paid: true  },
+    { date: '2027-11-25', name: 'Thanksgiving Day',          paid: true  },
+    { date: '2027-12-24', name: 'Christmas Day (Observed)',  paid: true  },
   ],
 };
 
