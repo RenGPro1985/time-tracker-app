@@ -734,6 +734,7 @@ th.eg-new,td.eg-new{background:rgba(242,184,75,.07)}
     <section id="v-punch" class="grid" style="grid-template-columns:1.35fr .95fr">
       <div id="yebStrip" class="hide"></div>
       <div id="docTodoBanner" class="hide" style="grid-column:1/-1;display:flex;align-items:center;gap:14px;flex-wrap:wrap;background:linear-gradient(90deg,rgba(226,104,95,.18),rgba(227,166,62,.10));border:1px solid rgba(226,104,95,.45);border-radius:14px;padding:12px 16px"></div>
+      <div id="clientHolBanner" class="hide" style="grid-column:1/-1;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:linear-gradient(90deg,rgba(45,212,191,.14),rgba(148,163,184,.10));border:1px solid rgba(45,212,191,.40);border-radius:14px;padding:10px 16px;font-size:13px"></div>
       <div class="grid" style="gap:16px">
         <div class="card">
           <div class="hdr">
@@ -1383,6 +1384,9 @@ Juan Dela Cruz, juan.delacruz, juan@company.com"></textarea>
         <table><thead><tr><th>Status</th><th>Billable</th><th>Allowance per instance (minutes)</th><th>Notes</th></tr></thead><tbody id="policyTable"></tbody></table>
         <div class="note" style="margin-top:14px"><b>How pay is computed:</b> every activity is billable except <b>60min Break</b>, but only for time inside your shift window — time logged before your shift starts or after it ends is automatically non-billable. Select <b>Overtime</b> to bill time outside the shift window; Overtime has no cap and is always fully billable. Overtime started <b>before</b> your shift switches to Working automatically at your shift start. On top of that, minutes spent on a normal activity beyond its allowance are deducted from billable time (Overtime is never capped) — <b>this is checked per instance (each time you use that activity), not summed across the shift.</b> 15min Break allows up to 2 instances per shift (two uses less than 1hr apart count as one instance), 30min and 60min Break allow 1 instance per shift; any use beyond that limit is entirely non-billable. Personal, Bio and H2O Break have no instance limit. Set an allowance to 0 to never deduct.</div>
       </div>
+      <div class="card" id="chCard"><div class="hdr"><h3 style="font-size:15px">📅 Client holidays (automatic)</h3><div class="row" style="gap:6px"><button class="btn btn-ghost" id="chShow">Show list</button><button class="btn btn-gold" id="chRun">Run now</button></div></div>
+        <div class="muted" style="font-size:12px;line-height:1.5">Closed client days are tagged automatically for that client's staff — no request needed. <b>Paid</b> → Paid Client Holiday (regular day rate). <b>Unpaid</b> → UCH (not an absence, not deducted from YEB). Runs every 6 hours. Clocking in on the holiday shift removes the tag. To cancel one person's tag, <b>Reject</b> it in Requests (don't delete).</div>
+        <div id="chBody" style="margin-top:10px"></div></div>
       <div class="card"><div class="hdr"><h3 style="font-size:15px">Activities by client</h3><button class="btn btn-gold" id="saveClientActs">Save client activities</button></div>
         <div class="muted" style="font-size:12.5px;margin-bottom:10px">Turn a break off and staff assigned to that client won't see it on their Activity screen. Working, Bio Break, H2O Break, Meeting/Coaching and Overtime are always on. Staff with no client see everything.</div>
         <div style="overflow-x:auto"><table><thead><tr><th>Client</th><th style="text-align:center">Staff</th><th style="text-align:center">15min Break</th><th style="text-align:center">30min Break</th><th style="text-align:center">60min Break</th><th style="text-align:center">Personal Break</th></tr></thead><tbody id="clientActsTable"></tbody></table></div>
@@ -16168,4 +16172,69 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
 })();
 </script>
 
+
+<script>
+/* Upcoming client holiday notice on the Time Tracker [Rendy, 2026-12-10]
+   Client-closed days (e.g. GSF 2027) are tagged automatically by the server
+   (server/clientholidays.js) as an approved PCH / UCH — staff don't file anything.
+   This shows the next ones (14 days ahead). One tiny query per page load (egress saver). */
+(function(){
+  let tries=0;
+  const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  async function run(){
+    if(typeof me==='undefined'||!me||!me.id||typeof sb==='undefined'){ if(++tries<40) setTimeout(run,3000); return; }
+    if(me.role==='admin') return;
+    const el=document.getElementById('clientHolBanner'); if(!el) return;
+    const ph=d=>new Date(d.getTime()+8*3600000).toISOString().slice(0,10);
+    const today=ph(new Date()), until=ph(new Date(Date.now()+14*86400000));
+    try{
+      const {data,error}=await sb.from('requests').select('type,start_date,reason,status').eq('staff_id',me.id)
+        .like('reason','Auto · client holiday%').eq('status','approved').gte('start_date',today).lte('start_date',until).order('start_date');
+      if(error||!data||!data.length) return;
+      const nice=iso=>new Date(iso+'T00:00:00Z').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',timeZone:'UTC'});
+      const items=data.map(r=>{
+        const m=String(r.reason).match(/: (.+?) closed — (.+) \((paid|unpaid)\)$/);
+        const who=m?m[1]:'Client', what=m?m[2]:'Client holiday';
+        const tag=r.type==='pch'?'<b style="color:#2dd4bf">Paid holiday</b>':'<b style="color:#cbd5e1">UCH · not an absence</b>';
+        return `<span>📅 <b>${esc(nice(r.start_date))}</b> night shift — ${esc(who)} closed for ${esc(what)} · ${tag}</span>`;
+      });
+      el.innerHTML=`<span style="font-size:18px">🏖️</span><div style="display:flex;flex-direction:column;gap:3px">${items.join('')}<span class="muted" style="font-size:11.5px">No need to log in or file a request — it's already recorded for you.</span></div>`;
+      el.classList.remove('hide');
+    }catch(_){}
+  }
+  setTimeout(run,4000);
+})();
+</script>
+
+<script>
+/* Admin: Client holidays card (Rules tab) [Rendy, 2026-12-10] — reads the server list on click only. */
+(function(){
+  const esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  async function call(path,method){
+    const token=await getValidAccessToken(); if(!token) throw new Error('Your session expired.');
+    const r=await fetch(SERVER_URL+path,{method,headers:{'Content-Type':'application/json','Authorization':'Bearer '+token}});
+    let j={}; try{j=await r.json();}catch(_){}
+    if(!r.ok) throw new Error(j.error||('Server error '+r.status+' — has the Render server been redeployed?'));
+    return j;
+  }
+  const nice=iso=>new Date(iso+'T00:00:00Z').toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric',timeZone:'UTC'});
+  function lastLine(l){ if(!l) return 'Not run yet since the last server restart.'; return l.ok?`Last run ${new Date(l.at).toLocaleString('en-US',{timeZone:'Asia/Manila'})} PHT · ${l.added} added · ${l.removed} removed`:`Last run failed: ${esc(l.error)}`; }
+  async function show(){
+    const b=document.getElementById('chBody'); b.innerHTML='<span class="muted">Loading…</span>';
+    try{
+      const j=await call('/api/client-holidays','GET');
+      const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
+      b.innerHTML=`<div class="muted" style="font-size:12px;margin-bottom:8px">${lastLine(j.last)}</div>`+Object.entries(j.schedule).map(([c,list])=>`
+        <details style="margin-bottom:6px"><summary><b>${esc(c)}</b> <span class="muted">· ${list.filter(h=>h.date>=today).length} upcoming</span></summary>
+        <table style="margin-top:6px"><thead><tr><th>Date</th><th>Holiday</th><th>Tag</th></tr></thead><tbody>${list.map(h=>`<tr style="${h.date<today?'opacity:.45':''}"><td>${esc(nice(h.date))}</td><td>${esc(h.name)}</td><td>${h.paid?'<span class="pill p-work">Paid · PCH</span>':'<span class="pill p-off">Unpaid · UCH</span>'}</td></tr>`).join('')}</tbody></table></details>`).join('');
+    }catch(e){ b.innerHTML=`<span style="color:#E2685F">${esc(e.message)}</span>`; }
+  }
+  function wire(){
+    const s=document.getElementById('chShow'), r=document.getElementById('chRun'); if(!s||!r) return;
+    s.onclick=show;
+    r.onclick=async()=>{ r.disabled=true; try{ const j=await call('/api/client-holidays/sync','POST'); alert(j.ok?`Done: ${j.added} added, ${j.removed} removed.`:('Failed: '+(j.error||j.skipped||''))); show(); }catch(e){ alert(e.message); } r.disabled=false; };
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',wire); else wire();
+})();
+</script>
 </body></html>

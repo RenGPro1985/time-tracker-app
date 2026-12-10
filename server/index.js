@@ -21,6 +21,7 @@ import { registerReview } from './review.js';
 import { registerOffice } from './office.js';
 import { registerDriveBackup } from './drivebackup.js';
 import { registerCoe } from './coe.js';
+import { registerClientHolidays } from './clientholidays.js';
 
 const {
   SUPABASE_URL,
@@ -1694,6 +1695,8 @@ var review = registerReview({ app, admin, requireAdmin, requireActiveUser, sendD
 registerOffice({ app, admin, requireAdmin, requireActiveUser, sendDmOnce, dmBlocks, PORTAL_URL, upload, BUCKET: PORTAL_BUCKET });
 // ---------- Certificate of Engagement → server/coe.js ----------
 registerCoe({ app, admin, requireAdmin, requireActiveUser, sendDmOnce, dmBlocks, PORTAL_URL, BUCKET: PORTAL_BUCKET, getDriveBackup: () => driveBackup });
+// ---------- Automatic client holidays (GSF 2027 etc.: auto PCH / UCH, no request needed) → server/clientholidays.js ----------
+registerClientHolidays({ app, admin, requireAdmin });
 // ---------- Google Drive backup of portal files → server/drivebackup.js ----------
 var driveBackup = registerDriveBackup({ app, admin, requireAdmin });
 
