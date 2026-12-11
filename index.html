@@ -3148,7 +3148,7 @@ function renderLedgerTable(start,end){
     +(window.TsAck?TsAck.cell(r):'')+sentEarlyCellHtml(r)+paidCellHtml(r)+`</tr>`).join(''):`<tr><td colspan="${me.role==='admin'?28:27}" class="muted">No staff match this filter. Press Run.</td></tr>`;
   if($('lgSentEarlyTh'))$('lgSentEarlyTh').classList.toggle('hide',me.role!=='admin');
   window.TsAck?.afterLedger(start,end); // timesheet acknowledgement column + banner [2026-10-23]
-  wirePaidCheckboxes();wireSentEarlyCheckboxes();renderSentEarlyBanner();renderLedgerLoadBanner();updatePayAllButton();window.SalaryQR?.afterLedger();
+  wirePaidCheckboxes();wireSentEarlyCheckboxes();renderSentEarlyBanner();renderLedgerLoadBanner();updatePayAllButton();window.SalaryQR?.afterLedger();window.PayBank?.refresh(end);
   $('ledgerTable').querySelectorAll('input.ledger-extra').forEach(inp=>{
     const baseline=inp.value;
     inp.onchange=async()=>{
@@ -16245,6 +16245,136 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
     r.onclick=async()=>{ r.disabled=true; try{ const j=await call('/api/client-holidays/sync','POST'); alert(j.ok?`Done: ${j.added} added, ${j.removed} removed.`:('Failed: '+(j.error||j.skipped||''))); show(); }catch(e){ alert(e.message); } r.disabled=false; };
   }
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',wire); else wire();
+})();
+</script>
+<script>
+/* ============================================================
+   Payroll bank balance [Sir Rendy, 2026-12-11] — admin only, Contractor Ledger.
+   Type the payroll bank balance before each payout. Every staff row marked PAID for
+   that cutoff (all staff, ignoring the Client/Staff filter) is deducted using its frozen
+   Net Amount Payable. A failed transmittal is added back until it's sent again.
+   Reconcile checks against the bank app are saved with the date.
+   Table: payroll_bank (supabase/payroll_bank.sql). One small read per Ledger Run.
+   ============================================================ */
+(function(){
+  'use strict';
+  const esc=v=>escapeHtml(String(v??''));
+  const ph=n=>(n<0?'−':'')+'₱'+Math.abs(Number(n)||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const r2=n=>Math.round((Number(n)||0)*100)/100;
+  const whenPH=iso=>iso?new Date(iso).toLocaleString('en-US',{timeZone:'Asia/Manila',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'';
+  const nameOf=id=>(staffList||[]).find(s=>s.id===id)?.full_name||'Unknown staff';
+  const S={cutoff:null,row:null,paid:[],open:false,edit:false,msg:'',missing:false,actual:'',busy:false};
+
+  if(!document.getElementById('pbStyle')){const st=document.createElement('style');st.id='pbStyle';st.textContent=`
+    #lgBankBox{flex:0 0 auto;min-width:300px;max-width:440px;background:rgba(63,191,174,.07);border:1px solid rgba(63,191,174,.45);border-radius:12px;padding:10px 14px}
+    #lgBankBox .pb-k{font-size:11px;color:var(--slate)}
+    #lgBankBox .pb-big{font-size:22px;font-weight:700;color:var(--teal)}
+    #lgBankBox .pb-row{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;margin-top:6px}
+    #lgBankBox table{width:100%;font-size:12px;margin-top:6px}
+    #lgBankBox td,#lgBankBox th{padding:4px 6px}
+    #lgBankBox .pb-warn{background:rgba(242,184,75,.12);border:1px solid var(--gold);border-radius:8px;padding:6px 10px;font-size:12px;margin-top:8px}
+    #lgBankBox .pb-tag{font-size:11px;border-radius:6px;padding:1px 7px;white-space:nowrap}
+    #lgBankBox .pb-ok{background:rgba(63,191,174,.15);color:var(--teal)}
+    #lgBankBox .pb-bad{background:rgba(242,184,75,.18);color:var(--gold)}
+    #lgBankBox a{cursor:pointer}`;document.head.appendChild(st);}
+
+  function box(){
+    let b=document.getElementById('lgBankBox');
+    if(!b){const tot=document.getElementById('lgTotBox');if(!tot)return null;
+      b=document.createElement('div');b.id='lgBankBox';tot.insertAdjacentElement('afterend',b);}
+    return b;
+  }
+  function calc(){
+    const failed=(S.row&&S.row.failed)||{};
+    let bal=Number(S.row?.start_balance)||0,paidTot=0,failTot=0;
+    const lines=S.paid.map(p=>{const amt=r2(p.snapshot?.net_amount_payable);const f=!!failed[p.staff_id];
+      if(f){failTot+=amt;return {...p,amt,f,after:null};}
+      bal=r2(bal-amt);paidTot+=amt;return {...p,amt,f,after:bal};});
+    return {bal:r2(bal),paidTot:r2(paidTot),failTot:r2(failTot),lines,nFail:lines.filter(l=>l.f).length};
+  }
+  async function load(cutoff){
+    S.cutoff=cutoff;S.missing=false;
+    const [b,p]=await Promise.all([
+      sb.from('payroll_bank').select('*').eq('cutoff_date',cutoff).maybeSingle(),
+      sb.from('paid_cutoffs').select('*').eq('cutoff_date',cutoff).eq('status','paid').range(0,999)]);
+    if(b.error){ if(isMissingTableError(b.error)||/payroll_bank/i.test(b.error.message||''))S.missing=true; else S.msg='⚠ '+b.error.message; S.row=null; }
+    else S.row=b.data||null;
+    const t=x=>x.confirmed_at||x.paid_at||x.created_at||'';
+    S.paid=(p.error?[]:(p.data||[])).sort((a,c)=>String(t(a)).localeCompare(String(t(c)))||nameOf(a.staff_id).localeCompare(nameOf(c.staff_id)));
+  }
+  async function save(patch){
+    S.busy=true;render();
+    const row={cutoff_date:S.cutoff,start_balance:S.row?.start_balance??0,as_of:S.row?.as_of??new Date().toISOString(),
+      failed:S.row?.failed??{},reconciles:S.row?.reconciles??[],...patch,updated_at:new Date().toISOString(),updated_by:me.id};
+    const {data,error}=await sb.from('payroll_bank').upsert(row,{onConflict:'cutoff_date'}).select().maybeSingle();
+    S.busy=false;
+    if(error){S.msg='⚠ '+error.message;render();return false;}
+    S.row=data||row;S.msg='';render();return true;
+  }
+  function render(){
+    const b=box();if(!b)return;
+    if(!me||me.role!=='admin'||!S.cutoff){b.style.display='none';return;}
+    b.style.display='';
+    const head=`<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><b style="font-size:13px">🏦 Payroll bank balance</b><span class="pb-k">Payout ${esc(fmtNice(S.cutoff))}</span></div>`;
+    if(S.missing){b.innerHTML=head+`<div class="pb-k" style="margin-top:6px">Not set up yet. Run <span class="mono">supabase/payroll_bank.sql</span> in the Supabase SQL Editor, then press Run.</div>`;return;}
+    if(!S.row||S.edit){
+      b.innerHTML=head+`<div class="pb-k" style="margin-top:6px">Type the bank balance <b>before</b> this payout goes out. Every row you mark PAID is deducted from it.</div>
+        <div class="pb-row"><div><label class="pb-k">Starting balance (₱)</label><input type="number" id="pbStart" step="0.01" min="0" value="${S.row?Number(S.row.start_balance):''}" style="width:150px"></div>
+        <button class="btn btn-teal" id="pbSaveStart"${S.busy?' disabled':''}>Save</button>${S.row?'<button class="btn btn-ghost" id="pbCancel">Cancel</button>':''}</div>
+        <div class="pb-k" style="margin-top:4px">${esc(S.msg)}</div>`;
+      b.querySelector('#pbSaveStart').onclick=async()=>{const v=b.querySelector('#pbStart').value.trim(),n=Number(v);
+        if(v===''||isNaN(n)||n<0){S.msg='Enter the balance, 0 or more.';return render();}
+        if(await save({start_balance:r2(n),as_of:new Date().toISOString()}))S.edit=false;render();};
+      const c=b.querySelector('#pbCancel');if(c)c.onclick=()=>{S.edit=false;render();};
+      return;
+    }
+    const c=calc(),recs=(S.row.reconciles||[]).slice().reverse();
+    const diffHtml=v=>{const actual=v===''?null:r2(v);if(actual==null)return '';const g=r2(actual-c.bal);
+      if(Math.abs(g)<0.005)return '<span style="color:var(--teal)">✓ Matches the bank</span>';
+      const m=c.lines.filter(l=>!l.f&&Math.abs(l.amt-Math.abs(g))<0.005);
+      return `<span style="color:var(--rose)">Off by ${ph(g)}</span>`+(g>0&&m.length?`<div class="pb-k">Same amount as ${m.map(l=>esc(nameOf(l.staff_id))).join(', ')}'s payout. Did that transmittal fail?</div>`:'');};
+    b.innerHTML=head+`
+      <div class="pb-row">
+        <div><div class="pb-k">Starting · ${esc(whenPH(S.row.as_of))} <a class="pb-k" id="pbEdit" style="text-decoration:underline">edit</a></div><b class="mono">${ph(S.row.start_balance)}</b></div>
+        <div><div class="pb-k">Marked PAID (${c.lines.length-c.nFail})</div><b class="mono" style="color:var(--rose)">− ${ph(c.paidTot)}</b></div>
+      </div>
+      <div style="margin-top:8px"><div class="pb-k">Should be in the bank now</div><div class="pb-big mono">${ph(c.bal)}</div></div>
+      ${c.nFail?`<div class="pb-warn">⚠ ${c.nFail} failed transmittal${c.nFail>1?'s':''} (${ph(c.failTot)}) still to resend — not deducted.</div>`:''}
+      <div style="margin-top:8px"><a class="pb-k" id="pbToggle" style="text-decoration:underline">${S.open?'Hide':'Show'} paid staff (${c.lines.length})</a></div>
+      ${S.open?`<div style="max-height:260px;overflow:auto"><table><thead><tr><th>Staff</th><th style="text-align:right">Net payable</th><th>Transmittal</th><th style="text-align:right">Balance after</th></tr></thead><tbody>
+        ${c.lines.map(l=>`<tr><td>${esc(nameOf(l.staff_id))}</td><td class="mono" style="text-align:right">${ph(l.amt)}</td>
+          <td>${l.f?`<span class="pb-tag pb-bad">Failed · resend</span> <a class="pb-k" data-pb-sent="${l.staff_id}">Sent now</a>`:`<span class="pb-tag pb-ok">Sent</span> <a class="pb-k" data-pb-fail="${l.staff_id}">Failed?</a>`}</td>
+          <td class="mono" style="text-align:right">${l.f?'<span class="pb-k">not deducted</span>':ph(l.after)}</td></tr>`).join('')||'<tr><td colspan="4" class="pb-k">No one is marked PAID for this payout yet.</td></tr>'}
+      </tbody></table></div>`:''}
+      <div style="margin-top:10px;border-top:1px solid var(--line);padding-top:8px">
+        <div class="pb-k">Reconcile: type what the bank app shows</div>
+        <div class="pb-row" style="margin-top:2px"><input type="number" id="pbActual" step="0.01" value="${esc(S.actual)}" style="width:150px"><button class="btn btn-ghost" id="pbCheck"${S.busy||S.actual===''?' disabled':''}>Save check</button></div>
+        <div id="pbDiff" style="font-size:12px;margin-top:4px">${diffHtml(S.actual)}</div>
+        ${recs.length?`<div class="pb-k" style="margin-top:6px">Saved checks</div><table><tbody>${recs.slice(0,5).map(r=>`<tr><td class="pb-k">${esc(whenPH(r.at))}</td><td class="mono">${ph(r.actual)}</td><td class="mono" style="color:${Math.abs(r.diff)<0.005?'var(--teal)':'var(--rose)'}">${Math.abs(r.diff)<0.005?'✓ matched':'off '+ph(r.diff)}</td></tr>`).join('')}</tbody></table>`:''}
+      </div>
+      <div class="pb-k" style="margin-top:4px">${esc(S.msg)}</div>`;
+    b.querySelector('#pbEdit').onclick=()=>{S.edit=true;render();};
+    b.querySelector('#pbToggle').onclick=()=>{S.open=!S.open;render();};
+    b.querySelectorAll('[data-pb-fail]').forEach(a=>a.onclick=()=>{const id=a.dataset.pbFail;
+      if(!confirm(`Mark ${nameOf(id)}'s transmittal as failed? Their amount goes back into the bank balance until you click "Sent now". PAID stays as is.`))return;
+      const f={...(S.row.failed||{})};f[id]={at:new Date().toISOString()};save({failed:f});});
+    b.querySelectorAll('[data-pb-sent]').forEach(a=>a.onclick=()=>{const f={...(S.row.failed||{})};delete f[a.dataset.pbSent];save({failed:f});});
+    const inp=b.querySelector('#pbActual');
+    inp.oninput=()=>{S.actual=inp.value;b.querySelector('#pbDiff').innerHTML=diffHtml(S.actual);b.querySelector('#pbCheck').disabled=S.busy||S.actual==='';};
+    b.querySelector('#pbCheck').onclick=async()=>{if(S.actual==='')return;const actual=r2(S.actual);
+      const rec={at:new Date().toISOString(),actual,expected:c.bal,diff:r2(actual-c.bal),failed_total:c.failTot};
+      if(await save({reconciles:[...(S.row.reconciles||[]),rec].slice(-50)}))S.actual='';render();};
+  }
+  window.PayBank={
+    async refresh(end){
+      if(!me||me.role!=='admin'){const b=document.getElementById('lgBankBox');if(b)b.style.display='none';return;}
+      const cutoff=end?payoutCutoffFor(end):null;
+      if(!cutoff){S.cutoff=null;return render();}
+      if(cutoff!==S.cutoff){S.open=false;S.edit=false;S.actual='';S.msg='';}
+      try{await load(cutoff);}catch(e){S.msg='⚠ '+e.message;}
+      render();
+    }
+  };
 })();
 </script>
 </body></html>
