@@ -1507,17 +1507,18 @@ function activityCapResult(intervals,activity,cap){
   if(tiny.length){ const extra=subtractIntervals(mergeIntervals(tiny),mergeIntervals(billableIntervals)); billableMinutes+=unionMinutes(extra); billableIntervals.push(...extra); }
   return {billableMinutes,overMinutes,billableIntervals,instanceCount:groups.length};
 }
-/* ---------- Pre-shift OT approvals (Rendy 2026-12-14) ----------
-   Overtime logged BEFORE the shift window starts is paid only inside the approved window:
-   [shift start - approved minutes, shift start). No approval = 0 pre-shift OT minutes paid.
+/* ---------- Pre-/Post-shift OT approvals (Rendy 2026-12-14) ----------
+   Overtime logged BEFORE the shift window is paid only inside [shift start - approved pre min, shift start).
+   Overtime logged AFTER the shift window is paid only inside [shift end, shift end + approved post min).
+   No approval = 0 minutes paid for that side. Overtime inside the shift window is untouched.
    Applies to shifts dated PRE_OT_CAP_FROM onward; older shifts keep the old (uncapped) rule.
-   Overtime after the shift start is untouched. Approvals live in settings key 'preshift_ot_approvals'. */
-const PRE_OT_CAP_FROM='2026-12-14', PRE_OT_LOOKBACK_MIN=360;
+   Approvals live in settings key 'preshift_ot_approvals' (kind 'pre' | 'post'; missing kind = 'pre'). */
+const PRE_OT_CAP_FROM='2026-12-14', PRE_OT_LOOKBACK_MIN=360, POST_OT_LOOKAHEAD_MIN=600;
 let preOtApprovals=[];
-function preOtAllotted(staffId,clientId,dateIso){
-  let m=0;
+function preOtAllotted(staffId,clientId,dateIso,kind){
+  kind=kind||'pre'; let m=0;
   (preOtApprovals||[]).forEach(a=>{
-    if(!a||a.date!==dateIso||a.client_id!==clientId) return;
+    if(!a||a.date!==dateIso||a.client_id!==clientId||(a.kind||'pre')!==kind) return;
     const ids=Array.isArray(a.staff_ids)?a.staff_ids:[];
     if(ids.length&&!ids.includes(staffId)) return;
     m=Math.max(m,Number(a.minutes)||0);
@@ -1526,10 +1527,12 @@ function preOtAllotted(staffId,clientId,dateIso){
 }
 function capPreShiftOT(ivs,window,staffId){
   if(!window||!window.date||window.date<PRE_OT_CAP_FROM||!ivs||!ivs.length) return ivs;
-  const ws=window.start.getTime();
-  const openAt=ws-preOtAllotted(staffId,window.clientId,window.date)*60000;
-  if(openAt<=ws-PRE_OT_LOOKBACK_MIN*60000) return ivs;
-  return subtractIntervals(ivs,[[ws-PRE_OT_LOOKBACK_MIN*60000,openAt]]);
+  const ws=window.start.getTime(), we=window.end.getTime(), out=[];
+  const openAt=ws-preOtAllotted(staffId,window.clientId,window.date,'pre')*60000;
+  if(openAt>ws-PRE_OT_LOOKBACK_MIN*60000) out.push([ws-PRE_OT_LOOKBACK_MIN*60000,openAt]);
+  const closeAt=we+preOtAllotted(staffId,window.clientId,window.date,'post')*60000;
+  if(closeAt<we+POST_OT_LOOKAHEAD_MIN*60000) out.push([closeAt,we+POST_OT_LOOKAHEAD_MIN*60000]);
+  return out.length?subtractIntervals(ivs,out):ivs;
 }
 const REGULAR_DAILY_CAP_MIN = 8*60; // hard cap: regular (non-Overtime) billable can never exceed 8h/day
 const BIWEEKLY_ANCHOR = '2026-08-19';       // a Wednesday; bi-weekly periods run Wed -> Tue
@@ -16405,10 +16408,10 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
 })();
 </script>
 <script>
-/* ======================= ⏰ PRE-SHIFT OT APPROVALS (Rendy 2026-12-14) =======================
-   Admin: sub-tab in Adherence & Breaks to approve pre-shift OT per client + shift date
-   (optionally specific staff), see tonight's pre-shift log (actual / payable / excess) and
-   approve excess for one person. Staff: banner on the Time Tracker.
+/* ======================= ⏰ PRE-/POST-SHIFT OT APPROVALS (Rendy 2026-12-14) =======================
+   Admin: sub-tab in Adherence & Breaks to approve pre-shift and/or post-shift OT per client +
+   shift date (optionally specific staff), see the OT log (actual / payable / excess) and approve
+   excess for one person. Staff: banner on the Time Tracker.
    Payroll math lives in capPreShiftOT() (used by summarize() and the Contractor Ledger). */
 (function(){
   const KEY='preshift_ot_approvals';
@@ -16417,6 +16420,8 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
   const g=id=>document.getElementById(id);
   const E=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const isAdmin=()=>!!me&&me.role==='admin';
+  const kindOf=a=>(a&&a.kind)||'pre';
+  const KL={pre:'Pre-shift',post:'Post-shift'};
   const mmss=ms=>{const t=Math.max(0,Math.round(ms/1000));const h=Math.floor(t/3600),m=Math.floor(t/60)%60,x=t%60;return (h?h+':'+String(m).padStart(2,'0'):String(m))+':'+String(x).padStart(2,'0');};
 
   async function fetchList(){
@@ -16435,38 +16440,47 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
   P.refresh=fetchList;
 
   /* ---------------- staff banner ---------------- */
-  function upcomingWindow(c,now){
+  function relevantWindow(c,now){
     if(curShift&&!curShift.logout_at){ const d=shiftAnchorDate(curShift,c); return shiftWindowFor(c,d); }
     const today=phDate(now);
     for(const d of [addDays(today,-1),today,addDays(today,1)]){ const w=shiftWindowFor(c,d); if(w&&now<w.start) return w; }
     return null;
   }
+  const TONES={gold:['rgba(217,164,65,.12)','1px solid rgba(217,164,65,.45)'],teal:['rgba(79,209,181,.12)','1px solid rgba(79,209,181,.45)'],rose:['rgba(240,122,138,.12)','1px solid rgba(240,122,138,.45)']};
   P.tick=function(now){
     const el=g('preOtBanner'); if(!el||!me) return;
     const hide=()=>{ if(!el.classList.contains('hide')){el.classList.add('hide');el.innerHTML='';} };
     if(me.role==='admin') return hide();
     if(Date.now()-P.lastFetch>10*60000&&!P.busy){ P.busy=true; fetchList().catch(()=>{P.lastFetch=Date.now();}).finally(()=>{P.busy=false;}); }
     const c=clients.find(x=>x.id===me.client_id); if(!c) return hide();
-    const w=upcomingWindow(c,now); if(!w||w.date<PRE_OT_CAP_FROM) return hide();
-    const ws=w.start.getTime(), t=now.getTime();
-    if(t>=ws||t<ws-PRE_OT_LOOKBACK_MIN*60000) return hide();
-    const mins=preOtAllotted(me.id,c.id,w.date), openAt=ws-mins*60000;
+    const w=relevantWindow(c,now); if(!w||w.date<PRE_OT_CAP_FROM) return hide();
+    const ws=w.start.getTime(), we=w.end.getTime(), t=now.getTime();
     const onOT=!!(curShift&&!curShift.logout_at&&curEntry&&curEntry.activity===OVERTIME&&!curEntry.ended_at);
+    const otStart=onOT?new Date(curEntry.started_at).getTime():0;
     let html='',tone='';
-    if(mins>0){
-      if(t<openAt){
-        tone='gold';
+    if(t<ws&&t>=ws-PRE_OT_LOOKBACK_MIN*60000){
+      const mins=preOtAllotted(me.id,c.id,w.date,'pre'), openAt=ws-mins*60000;
+      if(mins>0&&t<openAt){ tone='gold';
         html=`<b>⏰ Pre-shift OT approved tonight: ${mins} min</b><span>Your OT starts counting at <b class="mono">${phTime(new Date(openAt))}</b> PHT (shift starts ${phTime(w.start)}). Overtime before ${phTime(new Date(openAt))} isn't paid.</span>${onOT?`<span class="mono" style="margin-left:auto">OT starts in ${mmss(openAt-t)}</span>`:''}`;
-      } else {
-        tone='teal';
-        html=`<b>⏰ Pre-shift OT window open: ${mins} min approved</b><span>${onOT?'Counting now.':'Click <b>Overtime</b> to start your pre-shift OT.'} Shift starts ${phTime(w.start)} PHT.</span>${onOT?`<span class="mono" style="margin-left:auto">${mmss(t-Math.max(openAt,new Date(curEntry.started_at).getTime()))} of ${mins}:00</span>`:''}`;
-      }
-    } else if(onOT){
-      tone='rose';
-      html=`<b>⚠ No pre-shift OT approved for tonight</b><span>Overtime before your ${phTime(w.start)} PHT shift won't be paid unless admin approves it. Your time is still logged.</span>`;
+      } else if(mins>0){ tone='teal';
+        html=`<b>⏰ Pre-shift OT window open: ${mins} min approved</b><span>${onOT?'Counting now.':'Click <b>Overtime</b> to start your pre-shift OT.'} Shift starts ${phTime(w.start)} PHT.</span>${onOT?`<span class="mono" style="margin-left:auto">${mmss(t-Math.max(openAt,otStart))} of ${mins}:00</span>`:''}`;
+      } else if(onOT){ tone='rose';
+        html=`<b>⚠ No pre-shift OT approved for tonight</b><span>Overtime before your ${phTime(w.start)} PHT shift won't be paid unless admin approves it. Your time is still logged.</span>`;
+      } else return hide();
+    } else if(curShift&&!curShift.logout_at&&t>=ws&&t<we+POST_OT_LOOKAHEAD_MIN*60000){
+      const mins=preOtAllotted(me.id,c.id,w.date,'post'), closeAt=we+mins*60000;
+      if(t<we){
+        if(mins>0&&we-t<=60*60000){ tone='gold'; html=`<b>⏰ Post-shift OT approved: ${mins} min</b><span>Click <b>Overtime</b> after your shift ends at ${phTime(w.end)} PHT. OT is paid until <b class="mono">${phTime(new Date(closeAt))}</b> PHT only.</span>`; }
+        else return hide();
+      } else if(onOT&&mins>0&&t<closeAt){ tone='teal';
+        html=`<b>⏰ Post-shift OT running: ${mins} min approved</b><span>Paid until <b class="mono">${phTime(new Date(closeAt))}</b> PHT.</span><span class="mono" style="margin-left:auto">${mmss(closeAt-t)} left</span>`;
+      } else if(onOT&&mins>0){ tone='rose';
+        html=`<b>⚠ Approved post-shift OT is used up</b><span>Your ${mins} min ended at ${phTime(new Date(closeAt))} PHT. Overtime after that isn't paid unless admin approves it. Please log out when done.</span>`;
+      } else if(onOT){ tone='rose';
+        html=`<b>⚠ No post-shift OT approved for this shift</b><span>Overtime after your ${phTime(w.end)} PHT shift end won't be paid unless admin approves it. Your time is still logged.</span>`;
+      } else return hide();
     } else return hide();
-    const css={gold:'background:rgba(217,164,65,.12);border:1px solid rgba(217,164,65,.45)',teal:'background:rgba(79,209,181,.12);border:1px solid rgba(79,209,181,.45)',rose:'background:rgba(240,122,138,.12);border:1px solid rgba(240,122,138,.45)'}[tone];
-    if(el.dataset.tone!==tone){ const [bg,bd]=css.split(';'); el.style.background=bg.split(':').slice(1).join(':'); el.style.border=bd.split(':').slice(1).join(':'); el.dataset.tone=tone; }
+    if(el.dataset.tone!==tone){ el.style.background=TONES[tone][0]; el.style.border=TONES[tone][1]; el.dataset.tone=tone; }
     if(el.innerHTML!==html) el.innerHTML=html;
     el.classList.remove('hide');
   };
@@ -16475,7 +16489,7 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
   function inject(){
     if(!isAdmin()) return;
     const bar=g('adhSubBar'); if(!bar||g('potBtn')) return;
-    const btn=document.createElement('button'); btn.type='button'; btn.className='btn btn-ghost'; btn.id='potBtn'; btn.dataset.adhSub='pot'; btn.textContent='⏰ Pre-shift OT';
+    const btn=document.createElement('button'); btn.type='button'; btn.className='btn btn-ghost'; btn.id='potBtn'; btn.dataset.adhSub='pot'; btn.textContent='⏰ OT Approvals';
     bar.appendChild(btn);
     const pane=document.createElement('div'); pane.id='potPane'; pane.className='grid hide'; pane.style.gap='16px';
     g('v-adherence').appendChild(pane);
@@ -16495,34 +16509,39 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
   function staffOn(clientId){ return (staffList||[]).filter(s=>s.role!=='admin'&&s.active!==false&&s.client_id===clientId).sort((a,b)=>String(a.full_name).localeCompare(String(b.full_name))); }
   const nameOf=id=>((staffList||[]).find(s=>s.id===id)||{}).full_name||'—';
   const clientName=id=>((clients||[]).find(c=>c.id===id)||{}).name||'—';
+  function winText(w,kind,min){
+    if(!w) return '—';
+    return kind==='post'?`${phTime(w.end)} – ${phTime(new Date(w.end.getTime()+min*60000))}`:`${phTime(new Date(w.start.getTime()-min*60000))} – ${phTime(w.start)}`;
+  }
 
   function shell(){
     const pane=g('potPane'); if(g('potClient')) return;
     const cl=(clients||[]).filter(c=>c.shift_start&&c.shift_end).sort((a,b)=>String(a.name).localeCompare(String(b.name)));
     pane.innerHTML=`<div class="card">
-      <div class="hdr"><h3 style="font-size:15px">⏰ Approve pre-shift OT</h3><span class="muted" style="font-size:11.5px">Only approved minutes before shift start are paid and billed · Overtime after shift start is not affected</span></div>
+      <div class="hdr"><h3 style="font-size:15px">⏰ Approve OT</h3><span class="muted" style="font-size:11.5px">Overtime before shift start or after shift end is paid and billed only up to the approved minutes · No approval = not paid</span></div>
       <div class="row" style="flex-wrap:wrap;gap:10px;align-items:flex-end">
         <div><label>Client</label><select id="potClient" style="width:auto;min-width:190px">${cl.map(c=>`<option value="${E(c.id)}">${E(c.name)}</option>`).join('')}</select></div>
         <div><label>Shift date (night it starts)</label><input type="date" id="potDate" style="width:auto"></div>
-        <div><label>Approved OT (minutes)</label><input type="number" id="potMin" min="5" max="${PRE_OT_LOOKBACK_MIN}" step="5" value="60" style="width:120px"></div>
-        <div style="flex:1;min-width:220px"><label>Reason / client request</label><input type="text" id="potReason" placeholder="e.g. Client asked for early coverage"></div>
+        <div><label>OT type</label><select id="potKind" style="width:auto"><option value="pre">Pre-shift (before start)</option><option value="post">Post-shift (after end)</option></select></div>
+        <div><label>Approved OT (minutes)</label><input type="number" id="potMin" min="5" step="5" value="60" style="width:120px"></div>
+        <div style="flex:1;min-width:220px"><label>Reason / client request</label><input type="text" id="potReason" placeholder="e.g. Client asked for extra coverage"></div>
         <button class="btn btn-gold" type="button" id="potSave">Approve OT</button>
       </div>
       <div id="potWin" class="muted" style="font-size:12.5px;margin-top:10px"></div>
       <div style="margin-top:10px"><label>Staff <span class="muted">(none ticked = all staff on this client)</span></label><div id="potStaff" class="row" style="flex-wrap:wrap;gap:6px 14px;margin-top:4px"></div></div>
     </div>
-    <div class="card"><div class="hdr"><h3 style="font-size:15px">Approvals</h3><span class="muted" style="font-size:11.5px">Last 14 days and upcoming</span></div><div style="overflow-x:auto"><table><thead><tr><th>Shift date</th><th>Client</th><th>Staff</th><th>Approved</th><th>OT window</th><th>Reason</th><th>By</th><th></th></tr></thead><tbody id="potList"></tbody></table></div></div>
-    <div class="card"><div class="hdr"><h3 style="font-size:15px">Pre-shift log</h3><span class="muted" style="font-size:11.5px" id="potLogLbl"></span><button class="btn btn-ghost" type="button" id="potLogRefresh">↻ Refresh</button></div><div style="overflow-x:auto"><table><thead><tr><th>Staff</th><th>Client</th><th>OT started</th><th>Window opens</th><th>Actual early</th><th>Payable</th><th>Excess</th><th></th></tr></thead><tbody id="potLog"></tbody></table></div></div>`;
+    <div class="card"><div class="hdr"><h3 style="font-size:15px">Approvals</h3><span class="muted" style="font-size:11.5px">Last 14 days and upcoming</span></div><div style="overflow-x:auto"><table><thead><tr><th>Shift date</th><th>Type</th><th>Client</th><th>Staff</th><th>Approved</th><th>Paid window (PHT)</th><th>Reason</th><th>By</th><th></th></tr></thead><tbody id="potList"></tbody></table></div></div>
+    <div class="card"><div class="hdr"><h3 style="font-size:15px">OT log</h3><span class="muted" style="font-size:11.5px" id="potLogLbl"></span><button class="btn btn-ghost" type="button" id="potLogRefresh">↻ Refresh</button></div><div style="overflow-x:auto"><table><thead><tr><th>Staff</th><th>Client</th><th>Type</th><th>OT logged</th><th>Paid window</th><th>Actual</th><th>Payable</th><th>Excess</th><th></th></tr></thead><tbody id="potLog"></tbody></table></div></div>`;
     g('potDate').value=P.date||phDate(new Date());
     const upd=()=>{ P.date=g('potDate').value; drawStaff(); drawWin(); drawLog(); };
-    g('potClient').onchange=upd; g('potDate').onchange=upd; g('potMin').oninput=drawWin;
+    g('potClient').onchange=upd; g('potDate').onchange=upd; g('potMin').oninput=drawWin; g('potKind').onchange=drawWin;
     g('potSave').onclick=approve; g('potLogRefresh').onclick=drawLog;
     g('potList').onclick=async e=>{ const b=e.target.closest('[data-del]'); if(!b) return;
       if(!confirmDel(b)) return;
       try{ await fetchList(); await saveList(preOtApprovals.filter(a=>a.id!==b.dataset.del)); drawList(); drawLog(); }catch(err){ alert('Could not remove: '+err.message); } };
     g('potLog').onclick=async e=>{ const b=e.target.closest('[data-ok]'); if(!b) return;
-      const [sid,cid,date,min]=b.dataset.ok.split('|');
-      await addApproval({client_id:cid,date,minutes:Number(min),staff_ids:[sid],reason:'Excess approved from pre-shift log'}); };
+      const [sid,cid,date,kind,min]=b.dataset.ok.split('|');
+      await addApproval({client_id:cid,date,kind,minutes:Number(min),staff_ids:[sid],reason:'Excess approved from OT log'}); };
   }
   function confirmDel(b){ if(b.dataset.armed){return true;} b.dataset.armed='1'; b.textContent='Click again to remove'; setTimeout(()=>{delete b.dataset.armed;b.textContent='Remove';},4000); return false; }
   function drawStaff(){
@@ -16530,58 +16549,63 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
     g('potStaff').innerHTML=staffOn(cid).map(s=>`<label style="display:flex;align-items:center;gap:6px;font-size:13px;margin:0"><input type="checkbox" data-sid="${E(s.id)}" style="width:auto">${E(s.full_name)}</label>`).join('')||'<span class="muted" style="font-size:12.5px">No active staff on this client.</span>';
   }
   function drawWin(){
-    const c=(clients||[]).find(x=>x.id===g('potClient').value), d=g('potDate').value, m=Number(g('potMin').value)||0;
+    const c=(clients||[]).find(x=>x.id===g('potClient').value), d=g('potDate').value, m=Number(g('potMin').value)||0, k=g('potKind').value;
     const w=c&&d&&shiftWindowFor(c,d);
-    g('potWin').innerHTML=w?`Shift starts <b class="mono">${phTime(w.start)}</b> PHT · OT window opens at <b class="mono" style="color:var(--gold)">${phTime(new Date(w.start.getTime()-m*60000))}</b>. Overtime before that is logged as excess and not paid.`:'Pick a client with shift times set.';
+    g('potWin').innerHTML=!w?'Pick a client with shift times set.':k==='post'
+      ?`Shift ends <b class="mono">${phTime(w.end)}</b> PHT · post-shift OT paid until <b class="mono" style="color:var(--gold)">${phTime(new Date(w.end.getTime()+m*60000))}</b>. Overtime after that is logged as excess and not paid.`
+      :`Shift starts <b class="mono">${phTime(w.start)}</b> PHT · pre-shift OT window opens at <b class="mono" style="color:var(--gold)">${phTime(new Date(w.start.getTime()-m*60000))}</b>. Overtime before that is logged as excess and not paid.`;
   }
   async function addApproval(a){
     try{
       await fetchList();
-      const rec={id:'po_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),client_id:a.client_id,date:a.date,minutes:Math.round(a.minutes),staff_ids:a.staff_ids||[],reason:a.reason||'',by:me.full_name,at:new Date().toISOString()};
+      const rec={id:'po_'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),kind:a.kind==='post'?'post':'pre',client_id:a.client_id,date:a.date,minutes:Math.round(a.minutes),staff_ids:a.staff_ids||[],reason:a.reason||'',by:me.full_name,at:new Date().toISOString()};
       await saveList(preOtApprovals.concat([rec]));
       drawList(); drawLog();
     }catch(err){ alert('Could not save approval: '+err.message); }
   }
   async function approve(){
-    const cid=g('potClient').value, d=g('potDate').value, m=Number(g('potMin').value);
+    const cid=g('potClient').value, d=g('potDate').value, m=Number(g('potMin').value), k=g('potKind').value;
+    const max=k==='post'?POST_OT_LOOKAHEAD_MIN:PRE_OT_LOOKBACK_MIN;
     if(!cid||!d) return alert('Pick a client and shift date.');
-    if(!(m>0&&m<=PRE_OT_LOOKBACK_MIN)) return alert('Approved minutes must be between 1 and '+PRE_OT_LOOKBACK_MIN+'.');
+    if(!(m>0&&m<=max)) return alert('Approved minutes must be between 1 and '+max+'.');
     const ids=[...g('potStaff').querySelectorAll('input[data-sid]:checked')].map(x=>x.dataset.sid);
     g('potSave').disabled=true;
-    try{ await addApproval({client_id:cid,date:d,minutes:m,staff_ids:ids,reason:g('potReason').value.trim()}); g('potReason').value=''; g('potStaff').querySelectorAll('input:checked').forEach(x=>x.checked=false); }
+    try{ await addApproval({client_id:cid,date:d,kind:k,minutes:m,staff_ids:ids,reason:g('potReason').value.trim()}); g('potReason').value=''; g('potStaff').querySelectorAll('input:checked').forEach(x=>x.checked=false); }
     finally{ g('potSave').disabled=false; }
   }
   function drawList(){
     const from=addDays(phDate(new Date()),-14);
     const rows=(preOtApprovals||[]).filter(a=>a.date>=from).sort((a,b)=>b.date.localeCompare(a.date)||String(b.at).localeCompare(String(a.at)));
     g('potList').innerHTML=rows.length?rows.map(a=>{
-      const c=(clients||[]).find(x=>x.id===a.client_id), w=c&&shiftWindowFor(c,a.date);
-      const win=w?`${phTime(new Date(w.start.getTime()-a.minutes*60000))} – ${phTime(w.start)}`:'—';
-      return `<tr><td class="mono">${E(a.date)}</td><td>${E(clientName(a.client_id))}</td><td>${a.staff_ids&&a.staff_ids.length?a.staff_ids.map(nameOf).map(E).join(', '):'All staff'}</td><td class="mono">${a.minutes} min</td><td class="mono">${win}</td><td class="muted">${E(a.reason)}</td><td class="muted">${E(a.by)}</td><td><button class="btn btn-ghost" type="button" data-del="${E(a.id)}" style="padding:4px 10px;font-size:12px">Remove</button></td></tr>`;
-    }).join(''):`<tr><td colspan="8" class="muted">No approvals yet.</td></tr>`;
+      const c=(clients||[]).find(x=>x.id===a.client_id), w=c&&shiftWindowFor(c,a.date), k=kindOf(a);
+      return `<tr><td class="mono">${E(a.date)}</td><td>${KL[k]}</td><td>${E(clientName(a.client_id))}</td><td>${a.staff_ids&&a.staff_ids.length?a.staff_ids.map(nameOf).map(E).join(', '):'All staff'}</td><td class="mono">${a.minutes} min</td><td class="mono">${winText(w,k,a.minutes)}</td><td class="muted">${E(a.reason)}</td><td class="muted">${E(a.by)}</td><td><button class="btn btn-ghost" type="button" data-del="${E(a.id)}" style="padding:4px 10px;font-size:12px">Remove</button></td></tr>`;
+    }).join(''):`<tr><td colspan="9" class="muted">No approvals yet.</td></tr>`;
   }
   async function drawLog(){
     const d=g('potDate').value; if(!d) return;
-    g('potLogLbl').textContent='Shift date '+d+' · all clients · Overtime logged before shift start';
-    g('potLog').innerHTML=`<tr><td colspan="8" class="muted">Loading…</td></tr>`;
-    const from=new Date(d+'T06:00:00+08:00').toISOString(), to=new Date(addDays(d,1)+'T12:00:00+08:00').toISOString();
+    g('potLogLbl').textContent='Shift date '+d+' · all clients · Overtime logged before shift start or after shift end';
+    g('potLog').innerHTML=`<tr><td colspan="9" class="muted">Loading…</td></tr>`;
+    const from=new Date(d+'T06:00:00+08:00').toISOString(), to=new Date(addDays(d,1)+'T20:00:00+08:00').toISOString();
     const {data,error}=await sb.from('entries').select('id,staff_id,activity,started_at,ended_at').eq('activity',OVERTIME).eq('active',true).gte('started_at',from).lt('started_at',to);
-    if(error){ g('potLog').innerHTML=`<tr><td colspan="8" class="muted">Could not load: ${E(error.message)}</td></tr>`; return; }
+    if(error){ g('potLog').innerHTML=`<tr><td colspan="9" class="muted">Could not load: ${E(error.message)}</td></tr>`; return; }
     const by={}; (data||[]).forEach(e=>{(by[e.staff_id]=by[e.staff_id]||[]).push(e);});
     const rows=[];
     Object.entries(by).forEach(([sid,es])=>{
       const s=(staffList||[]).find(x=>x.id===sid); if(!s) return;
       const c=(clients||[]).find(x=>x.id===s.client_id); const w=c&&shiftWindowFor(c,d); if(!w) return;
-      const ws=w.start.getTime(), lo=ws-PRE_OT_LOOKBACK_MIN*60000;
-      const ivs=mergeIntervals(es.map(e=>{const a=new Date(e.started_at).getTime(),b=(e.ended_at?new Date(e.ended_at):new Date()).getTime();return [Math.max(a,lo),Math.min(Math.max(a,b),ws)];}).filter(([a,b])=>b>a));
-      if(!ivs.length) return;
-      const actual=unionMinutes(ivs), mins=preOtAllotted(sid,c.id,d), openAt=ws-mins*60000;
-      const payable=unionMinutes(intersectIntervals(ivs,[[openAt,ws]])), excess=Math.max(0,actual-payable);
-      rows.push({s,c,first:ivs[0][0],openAt,mins,actual,payable,excess});
+      const ws=w.start.getTime(), we=w.end.getTime();
+      const raw=mergeIntervals(es.map(e=>{const a=new Date(e.started_at).getTime(),b=(e.ended_at?new Date(e.ended_at):new Date()).getTime();return [a,Math.max(a,b)];}));
+      [['pre',ws-PRE_OT_LOOKBACK_MIN*60000,ws],['post',we,we+POST_OT_LOOKAHEAD_MIN*60000]].forEach(([k,lo,hi])=>{
+        const ivs=intersectIntervals(raw,[[lo,hi]]); if(!ivs.length) return;
+        const mins=preOtAllotted(sid,c.id,d,k);
+        const paid=k==='pre'?[[ws-mins*60000,ws]]:[[we,we+mins*60000]];
+        const actual=unionMinutes(ivs), payable=mins?unionMinutes(intersectIntervals(ivs,paid)):0, excess=Math.max(0,actual-payable);
+        rows.push({s,c,k,w,mins,first:ivs[0][0],last:ivs[ivs.length-1][1],actual,payable,excess});
+      });
     });
-    rows.sort((a,b)=>String(a.s.full_name).localeCompare(String(b.s.full_name)));
-    g('potLog').innerHTML=rows.length?rows.map(r=>`<tr><td>${E(r.s.full_name)}</td><td>${E(r.c.name)}</td><td class="mono">${phTime(new Date(r.first))}</td><td class="mono">${r.mins?phTime(new Date(r.openAt)):'<span class="muted">No approval</span>'}</td><td class="mono">${Math.round(r.actual)} min</td><td class="mono" style="color:var(--teal);font-weight:600">${Math.round(r.payable)} min</td><td class="mono" style="color:${r.excess>0.5?(r.mins?'var(--gold)':'var(--rose)'):'inherit'};font-weight:600">${Math.round(r.excess)} min</td><td>${r.excess>0.5?`<button class="btn btn-ghost" type="button" data-ok="${E(r.s.id)}|${E(r.c.id)}|${E(d)}|${Math.ceil(r.actual)}" style="padding:4px 10px;font-size:12px">${r.mins?'Approve excess':'Approve as OT'}</button>`:''}</td></tr>`).join('')
-      :`<tr><td colspan="8" class="muted">No Overtime logged before shift start for this date${d<PRE_OT_CAP_FROM?' (dates before '+PRE_OT_CAP_FROM+' are not capped)':''}.</td></tr>`;
+    rows.sort((a,b)=>String(a.s.full_name).localeCompare(String(b.s.full_name))||a.k.localeCompare(b.k)*-1);
+    g('potLog').innerHTML=rows.length?rows.map(r=>`<tr><td>${E(r.s.full_name)}</td><td>${E(r.c.name)}</td><td>${KL[r.k]}</td><td class="mono">${phTime(new Date(r.first))} – ${phTime(new Date(r.last))}</td><td class="mono">${r.mins?winText(r.w,r.k,r.mins):'<span class="muted">No approval</span>'}</td><td class="mono">${Math.round(r.actual)} min</td><td class="mono" style="color:var(--teal);font-weight:600">${Math.round(r.payable)} min</td><td class="mono" style="color:${r.excess>0.5?(r.mins?'var(--gold)':'var(--rose)'):'inherit'};font-weight:600">${Math.round(r.excess)} min</td><td>${r.excess>0.5?`<button class="btn btn-ghost" type="button" data-ok="${E(r.s.id)}|${E(r.c.id)}|${E(d)}|${r.k}|${Math.ceil(r.k==='pre'?(r.w.start.getTime()-r.first)/60000:(r.last-r.w.end.getTime())/60000)}" style="padding:4px 10px;font-size:12px">${r.mins?'Approve excess':'Approve as OT'}</button>`:''}</td></tr>`).join('')
+      :`<tr><td colspan="9" class="muted">No Overtime logged before shift start or after shift end for this date${d<PRE_OT_CAP_FROM?' (dates before '+PRE_OT_CAP_FROM+' are not capped)':''}.</td></tr>`;
   }
   async function open(){
     shell();
