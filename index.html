@@ -16699,6 +16699,7 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
   const draftKey=()=>M?.round&&me?`pme-draft:${M.round.id}:${me.id}`:null;
   const saveDraft=()=>{const k=draftKey();if(!k||preview)return;try{localStorage.setItem(k,JSON.stringify(S));}catch(_){}};
   const fmtDay=d=>d?new Date(d+'T00:00:00Z').toLocaleDateString('en-US',{timeZone:'UTC',month:'long',day:'numeric'}):'';
+  const lockDay=d=>{if(!d)return'';const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+1);return x.toLocaleDateString('en-US',{timeZone:'UTC',month:'long',day:'numeric'});};
 
   /* ---------- form pieces ---------- */
   const scale=(n,cur)=>`<div class="pe-scale" role="radiogroup">${[1,2,3,4,5,0].map(v=>`<label class="pe-pick"><input type="radio" name="${n}" value="${v}" ${cur===v?"checked":""}><span>${v||"N/A"}</span></label>`).join("")}</div><div class="pe-legend"><span>1 Strongly disagree</span><span>5 Strongly agree</span></div>`;
@@ -16808,12 +16809,12 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
     if(!r){h.innerHTML=`<div class="card"><h3 style="font-size:15px">📋 PM Evaluation</h3><div class="muted" style="margin-top:6px">There's no evaluation open right now.</div></div>`;return;}
     if(!M.can_answer&&!M.mine){h.innerHTML=`<div class="card"><h3 style="font-size:15px">📋 ${esc(r.title)}</h3><div class="muted" style="margin-top:6px">${r.accepting?'':'This evaluation is closed. '}Thanks, Bayani.</div></div>`;return;}
     if(M.mine&&!editing){
-      h.innerHTML=`<div class="card pe-done"><h2>Salamat, Bayani!</h2><p class="muted">Your answers are in${M.mine.updated_at?` (last saved ${esc(new Date(M.mine.updated_at).toLocaleDateString('en-US',{timeZone:'Asia/Manila',month:'short',day:'numeric'}))})`:''}. I'll post what I'm changing on the PM Bulletin Board after the evaluation closes on ${esc(fmtDay(r.closes_on))}.</p>
+      h.innerHTML=`<div class="card pe-done"><h2>Salamat, Bayani!</h2><p class="muted">Your answers are in${M.mine.updated_at?` (last saved ${esc(new Date(M.mine.updated_at).toLocaleDateString('en-US',{timeZone:'Asia/Manila',month:'short',day:'numeric'}))})`:''}. You can still change them until ${esc(fmtDay(r.closes_on))}, 11:59 PM PHT; the evaluation locks on ${esc(lockDay(r.closes_on))}. I'll post what I'm changing on the PM Bulletin Board after that.</p>
         ${M.can_answer?`<button class="btn btn-ghost" id="peEdit">Change my answers</button>`:`<div class="muted" style="font-size:12.5px">The evaluation is closed, so answers can't be changed anymore.</div>`}</div>`;
       const b=document.getElementById('peEdit'); if(b) b.onclick=()=>{S=Object.assign(blank(),JSON.parse(JSON.stringify(M.mine.answers||{})));editing=true;renderStaff();};
       return;
     }
-    h.innerHTML=`<div class="pe-head"><b>📋 ${esc(r.title)}</b> · closes <b>${esc(fmtDay(r.closes_on))}</b>, 11:59 PM PHT</div>`+formHtml();
+    h.innerHTML=`<div class="note" style="border-color:var(--gold)">🔒 <b>${esc(r.title)} locks on ${esc(lockDay(r.closes_on))}.</b> Submit by <b>${esc(fmtDay(r.closes_on))}, 11:59 PM PHT</b>. You can change your answers until then; after that the form is closed.</div>`+formHtml();
     bindForm();
   }
 
@@ -16968,7 +16969,7 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
   function paintStrip(show){
     const el=document.getElementById('pmeStrip'); if(!el) return;
     if(!show){el.classList.add('hide');return;}
-    el.innerHTML=`<span style="font-size:22px">📋</span><div style="flex:1;font-size:13px"><b>Rate me as your PM</b>: due ${esc(fmtDay(M.round.closes_on))}<div class="muted" style="font-size:11.5px">About 10 minutes. Your name is never shown with your answers.</div></div><button class="btn btn-gold" id="pmeStripGo">Answer now</button>`;
+    el.innerHTML=`<span style="font-size:22px">📋</span><div style="flex:1;font-size:13px"><b>Rate me as your PM</b>: submit by ${esc(fmtDay(M.round.closes_on))}, 11:59 PM PHT · locks ${esc(lockDay(M.round.closes_on))}<div class="muted" style="font-size:11.5px">About 10 minutes. Your name is never shown with your answers.</div></div><button class="btn btn-gold" id="pmeStripGo">Answer now</button>`;
     el.classList.remove('hide');
     document.getElementById('pmeStripGo').onclick=()=>go('v-pmeval');
   }

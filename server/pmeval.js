@@ -154,9 +154,10 @@ export function registerPmEval(ctx) {
   // ---------- Slack reminders (general channel, never names anyone) ----------
   function reminderPayload(r, lastDay) {
     const close = new Date(r.closes_on + 'T00:00:00Z').toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric' });
+    const lock = new Date(new Date(r.closes_on + 'T00:00:00Z').getTime() + 86400000).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric' });
     const text = lastDay
-      ? `📋 *Last call: Rate me as your PM* closes tomorrow night (${close}). If you haven't answered yet, it takes about 10 minutes. Your name is never shown with your answers.`
-      : `📋 *Rate me as your PM* is open until ${close}. Tell me honestly how I'm doing, plus the portal and the games, so I can support you better in 2027. About 10 minutes, and your name is never shown with your answers.`;
+      ? `📋 *Last call: Rate me as your PM* — submit by tomorrow, ${close}, 11:59 PM PHT. It locks on ${lock} and can't be changed after that. About 10 minutes, and your name is never shown with your answers.`
+      : `📋 *Rate me as your PM* is now open in the SMB Portal. Tell me honestly how I'm doing, plus the portal and the games, so I can support you better in 2027. 🔒 Submit by *${close}, 11:59 PM PHT*. It locks on ${lock}. About 10 minutes, and your name is never shown with your answers.`;
     return { text, blocks: [{ type: 'section', text: { type: 'mrkdwn', text } }, { type: 'context', elements: [{ type: 'mrkdwn', text: `<${PORTAL_URL}|Open the SMB Portal> → 📋 PM Evaluation` }] }] };
   }
   app.post('/api/pmeval/remind', async (req, res) => {
