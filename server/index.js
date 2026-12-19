@@ -19,6 +19,7 @@ import { stampSignedPdf } from './esign.js';
 import { buildSowPdf } from './sow.js';
 import { registerReview } from './review.js';
 import { registerOffice } from './office.js';
+import { registerPmEval } from './pmeval.js';
 import { registerDriveBackup } from './drivebackup.js';
 import { registerCoe } from './coe.js';
 import { registerClientHolidays } from './clientholidays.js';
@@ -1693,6 +1694,9 @@ var calendar = registerCalendar({ app, admin, requireAdmin, requireActiveUser, s
 var review = registerReview({ app, admin, requireAdmin, requireActiveUser, sendDmOnce, dmBlocks, PORTAL_URL });
 // ---------- Office Necessities → server/office.js ----------
 registerOffice({ app, admin, requireAdmin, requireActiveUser, sendDmOnce, dmBlocks, PORTAL_URL, upload, BUCKET: PORTAL_BUCKET });
+// ---------- PM Evaluation (staff rate the PM, portal and games; anonymous results) → server/pmeval.js ----------
+var pmEval = registerPmEval({ app, admin, requireAdmin, requireActiveUser, sendSlackOnce, PORTAL_URL, SLACK_GENERAL_WEBHOOK_URL });
+setInterval(()=>pmEval.sweep(), 30*60*1000); // reminders at shift open on the round's reminder days
 // ---------- Certificate of Engagement → server/coe.js ----------
 registerCoe({ app, admin, requireAdmin, requireActiveUser, sendDmOnce, dmBlocks, PORTAL_URL, BUCKET: PORTAL_BUCKET, getDriveBackup: () => driveBackup });
 // ---------- Automatic client holidays (GSF 2027 etc.: auto PCH / UCH, no request needed) → server/clientholidays.js ----------
