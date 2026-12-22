@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-23-b51">
+<meta name="smb-build" content="2026-12-23-b52">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -338,7 +338,7 @@ th.eg-new,td.eg-new{background:rgba(242,184,75,.07)}
 .ytd-table-wrap{max-height:calc(100vh - 110px);overflow:auto;overscroll-behavior:contain}
 .ytd-table thead th{position:sticky;top:0;z-index:3;background:var(--card);box-shadow:inset 0 -1px 0 var(--line)}
 .ytd-table thead th.sticky-col{z-index:4;box-shadow:inset -1px -1px 0 var(--line),4px 0 6px rgba(0,0,0,.28)}
-@media(max-width:820px){.ytd-table{min-width:975px}}
+@media(max-width:820px){.ytd-table{min-width:1195px}.ytd-table th:nth-child(n+14),.ytd-table td:nth-child(n+14){width:110px}}
 /* YTD fit-to-window (2026-12-06, b41): 13 columns incl. Monthly Base Pay + Forecast bonus fit the card without sideways scroll on desktop. */
 #v-ytd .ytd-summary{grid-template-columns:repeat(auto-fit,minmax(125px,1fr))}
 @media(min-width:821px){
@@ -351,6 +351,13 @@ th.eg-new,td.eg-new{background:rgba(242,184,75,.07)}
 .ytd-table th:nth-child(4),.ytd-table td:nth-child(4),.ytd-table th:nth-child(5),.ytd-table td:nth-child(5),.ytd-table th:nth-child(6),.ytd-table td:nth-child(6),.ytd-table th:nth-child(7),.ytd-table td:nth-child(7){width:3.4%}
 .ytd-table th:nth-child(n+8),.ytd-table td:nth-child(n+8){width:8.4%}
 .ytd-table th:nth-child(12),.ytd-table td:nth-child(12),.ytd-table th:nth-child(13),.ytd-table td:nth-child(13){width:9.2%}
+/* 15 columns with Paid + January true-up [2026-12-23] */
+.ytd-table th:nth-child(1),.ytd-table td:nth-child(1){width:12.4%}
+.ytd-table th:nth-child(2),.ytd-table td:nth-child(2),.ytd-table th:nth-child(3),.ytd-table td:nth-child(3){width:4.5%}
+.ytd-table th:nth-child(n+8),.ytd-table td:nth-child(n+8){width:7.2%}
+.ytd-table th:nth-child(12),.ytd-table td:nth-child(12),.ytd-table th:nth-child(13),.ytd-table td:nth-child(13){width:8.4%}
+.ytd-table th:nth-child(14),.ytd-table td:nth-child(14){width:10%}
+.ytd-table th:nth-child(15),.ytd-table td:nth-child(15){width:9.4%}
 .ytd-table .ytd-m{white-space:nowrap}
 .ytd-table td.mono .muted,.ytd-table td.mono div,.ytd-table .ytd-less-ded{font-size:9.5px;line-height:1.3}
 .ytd-table td.ytd-staff-cell .rel-pill{font-size:9.5px;padding:2px 7px;border-radius:10px;gap:3px}
@@ -363,6 +370,14 @@ th.eg-new,td.eg-new{background:rgba(242,184,75,.07)}
 .ytd-table td.ytd-fc{background:rgba(34,197,94,.06)}
 .ytd-table td.ytd-fc b{color:#86efac}
 .ytd-fc-sub{display:block;font-size:9.5px;color:#86efac;opacity:.8;margin-top:3px}
+.ytd-table th.yeb-pd-h{color:var(--gold);background:color-mix(in srgb,var(--gold) 10%,var(--card))}
+.ytd-table td.yeb-pd{background:rgba(242,184,75,.06)}
+.yeb-pd input{width:100%;box-sizing:border-box;padding:5px 6px;font-size:11px;text-align:right;font-family:'JetBrains Mono',monospace;border:1px solid rgba(242,184,75,.45)}
+.yeb-pd-msg{display:block;font-size:9.5px;margin-top:3px;color:var(--muted);min-height:12px}
+.yeb-pd-msg.bad{color:var(--rose)}.yeb-pd-msg.ok{color:#86efac}
+.yeb-wv{display:flex;align-items:center;justify-content:flex-end;gap:4px;margin:4px 0 0;font-size:9.5px;color:var(--muted);cursor:pointer;text-transform:none;letter-spacing:0;font-weight:400}
+.yeb-wv input{width:auto;margin:0}
+.yeb-proj{border:1px solid rgba(242,184,75,.45);border-radius:12px;padding:11px 13px;margin:0 0 14px;background:rgba(242,184,75,.05)}
 .yeb-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;margin:0 0 10px;border:1px solid rgba(242,184,75,.45);border-radius:12px;background:rgba(242,184,75,.06);font-size:12px}
 .yeb-bar .btn{padding:6px 10px;font-size:12px}
 /* Staff: My Year End Bonus card + Time Tracker notice [2026-12-06] */
@@ -1298,7 +1313,7 @@ Juan Dela Cruz, juan.delacruz, juan@company.com"></textarea>
         <div class="ytd-summary" id="ytdSummary"></div>
       </div>
       <div class="card" id="relChartCard" style="display:none"></div>
-      <div class="card"><div class="hdr"><h3 style="font-size:15px">Active staff attendance</h3><div class="row" style="gap:7px;align-items:center"><label for="ytdClientFilter" style="margin:0">Client</label><select id="ytdClientFilter" style="width:auto;min-width:150px"><option value="__all__">All clients</option></select></div></div><div class="muted ytd-attendance-help" style="font-size:11px;margin:-5px 0 8px;line-height:1.4">Total Working Days = Mon–Fri calendar dates in the selected year (to date for the current year), within each person's employment window. Days Present = distinct dates with any shift login or timesheet entry, even if no payable hours result. Admin-enter historical counts through Sep 27, 2026; automatic counts start Sep 28. OUT stays separate: scheduled day with zero payable hours and no PTO/PCH/PA marker. Year End Bonus = total basic salary earned this year (by employment days × applicable rate) ÷ 12, per DOLE 13th-month rules. Less Absences = Year End Bonus − (PA + OUT) × daily rate ÷ 12, where daily rate = current monthly rate ÷ 22; PTO/PCH are paid and not deducted.</div><div id="yebBar" class="yeb-bar hide"></div><div class="ytd-table-wrap"><table class="ytd-table freeze-table"><thead><tr><th class="sticky-col">Staff / Rate periods</th><th title="Total working days: Mon–Fri calendar dates in the employment window">Work<br>days</th><th title="Days present">Days<br>pres.</th><th>PTO</th><th>PCH</th><th title="Planned Absence + Sick Leave (both unpaid)">PA / SL</th><th>OUT</th><th>Eligible basic<br>earnings</th><th title="13th month billed on client invoices (counted as collected once the invoice period ends), each converted at that invoice's cutoff FX; ₱60 when no FX is saved. Jan 1 (or hire date) – Aug 18, 2026 is ASSUMED collected at the current client rate.">Collected<br>13th month</th><th class="ytd-mbp-h" title="Current monthly base pay. If the rate changed during the year, the average weighted by how many calendar days each rate applied.">Monthly<br>base pay</th><th>Year End<br>Bonus</th><th>Less<br>Absences</th><th class="ytd-fc-h" id="ytdFcHead">Forecast<br>bonus</th></tr></thead><tbody id="ytdTable"><tr><td colspan="13" class="muted">Run the report to load attendance.</td></tr></tbody></table></div></div>
+      <div class="card"><div class="hdr"><h3 style="font-size:15px">Active staff attendance</h3><div class="row" style="gap:7px;align-items:center"><label for="ytdClientFilter" style="margin:0">Client</label><select id="ytdClientFilter" style="width:auto;min-width:150px"><option value="__all__">All clients</option></select></div></div><div class="muted ytd-attendance-help" style="font-size:11px;margin:-5px 0 8px;line-height:1.4">Total Working Days = Mon–Fri calendar dates in the selected year (to date for the current year), within each person's employment window. Days Present = distinct dates with any shift login or timesheet entry, even if no payable hours result. Admin-enter historical counts through Sep 27, 2026; automatic counts start Sep 28. OUT stays separate: scheduled day with zero payable hours and no PTO/PCH/PA marker. Year End Bonus = total basic salary earned this year (by employment days × applicable rate) ÷ 12, per DOLE 13th-month rules. Less Absences = Year End Bonus − (PA + OUT) × daily rate ÷ 12, where daily rate = current monthly rate ÷ 22; PTO/PCH are paid and not deducted.</div><div id="yebBar" class="yeb-bar hide"></div><div class="ytd-table-wrap"><table class="ytd-table freeze-table"><thead><tr><th class="sticky-col">Staff / Rate periods</th><th title="Total working days: Mon–Fri calendar dates in the employment window">Work<br>days</th><th title="Days present">Days<br>pres.</th><th>PTO</th><th>PCH</th><th title="Planned Absence + Sick Leave (both unpaid)">PA / SL</th><th>OUT</th><th>Eligible basic<br>earnings</th><th title="13th month billed on client invoices (counted as collected once the invoice period ends), each converted at that invoice's cutoff FX; ₱60 when no FX is saved. Jan 1 (or hire date) – Aug 18, 2026 is ASSUMED collected at the current client rate.">Collected<br>13th month</th><th class="ytd-mbp-h" title="Current monthly base pay. If the rate changed during the year, the average weighted by how many calendar days each rate applied.">Monthly<br>base pay</th><th>Year End<br>Bonus</th><th>Less<br>Absences</th><th class="ytd-fc-h" id="ytdFcHead">Forecast<br>bonus</th><th class="yeb-pd-h" id="yebPdHead" title="What you actually paid. Type an amount and press Enter; it saves by itself.">Paid</th><th class="yeb-pd-h" title="Bonus (with absences to date and filed absences) minus what you paid. Becomes final once the data reaches Dec 31, then goes to the Ledger's Adjustments automatically.">January<br>true-up</th></tr></thead><tbody id="ytdTable"><tr><td colspan="15" class="muted">Run the report to load attendance.</td></tr></tbody></table></div></div>
     </section>
 
     <!-- ---------- ADMIN: PTO CREDITS ---------- -->
@@ -8288,18 +8303,13 @@ const C13=(function(){
         frag.innerHTML=escapeHtml(n.nodeValue).replace(/(₱[\d,]+)(\.\d\d)/g,'<span class="ytd-m" title="$1$2">$1<span class="ytd-c">$2</span></span>');n.replaceWith(...frag.childNodes);});
     });
   }
-  /* Forecast / True-up column [Sir Rendy 2026-12-06, Option A]. Before the year is complete: full-year forecast
-     (paid on payout day). Once data reaches Dec 31 and a payout is recorded: True-up = final − paid (Jan 15 payout). */
+  /* Forecast column [Sir Rendy 2026-12-06, Option A]: full-year bonus with absences to date.
+     Paid + January true-up columns [Sir Rendy 2026-12-23] come from YEBAdmin.cellsHtml. */
   function ytdYearComplete(year){return !!ytdCurrentRange&&ytdCurrentRange.end>=`${year}-12-31`;}
   function ytdForecastCell(r,year){
     const pub=YEBAdmin.row(r.staff.id),paid=pub&&pub.paid_amount!=null?Number(pub.paid_amount):null;
-    if(ytdYearComplete(year)&&paid!=null){
-      if(r.lessAbsences===null)return '<td class="mono ytd-fc"><span class="pill p-bad">Rate needed</span></td>';
-      const d=Math.round((r.lessAbsences-paid)*100)/100;
-      return `<td class="mono ytd-fc" title="Final ${ytdMoney(r.lessAbsences)} − paid ${ytdMoney(paid)} on ${fmtNice(pub.paid_on||ytdPayoutDate(year))}. Settle in the Jan 15 payout via PHP Adjustments."><b style="color:${d<0?'var(--rose)':d>0?'#86efac':'inherit'}">${d<0?'−':d>0?'+':''}${ytdMoney(Math.abs(d))}</b><span class="ytd-fc-sub">paid ${ytdMoney(paid)}</span></td>`;
-    }
     if(r.forecastBonus===null)return '<td class="mono ytd-fc"><span class="pill p-bad">Rate needed</span></td>';
-    return `<td class="mono ytd-fc" title="Less Absences ${ytdMoney(r.lessAbsences)} + (${ytdMoney(r.forecastAddBasic)} basic still to be earned until ${fmtNice(r.forecastThrough)} ÷ 12). Assumes no further absences. Paid ${fmtNice(ytdPayoutDate(year))}; absences after the cut-off are trued up on Jan 15.${paid!=null?` Recorded paid: ${ytdMoney(paid)}.`:''}"><b>${ytdMoney(r.forecastBonus)}</b>${r.forecastAdd>0?`<span class="ytd-fc-sub">+${ytdMoney(r.forecastAdd)}</span>`:'<span class="ytd-fc-sub">final</span>'}${paid!=null?'<span class="ytd-fc-sub">✓ paid</span>':''}</td>`;
+    return `<td class="mono ytd-fc" title="Less Absences ${ytdMoney(r.lessAbsences)} + (${ytdMoney(r.forecastAddBasic)} basic still to be earned until ${fmtNice(r.forecastThrough)} ÷ 12). Assumes no further absences. Paid ${fmtNice(ytdPayoutDate(year))}; absences after the cut-off are trued up on Jan 15.${paid!=null?` Recorded paid: ${ytdMoney(paid)}.`:''}"><b>${ytdMoney(r.forecastBonus)}</b>${r.forecastAdd>0?`<span class="ytd-fc-sub">+${ytdMoney(r.forecastAdd)}</span>`:'<span class="ytd-fc-sub">final</span>'}</td>`;
   }
   /* Excel export [Sir Rendy 2026-12-07]: the rows currently shown (Client filter applied) as an .xlsx with live SUM totals.
      Uses the saved snapshot already in memory — downloads nothing from Supabase. */
@@ -8312,10 +8322,10 @@ const C13=(function(){
       const sel=$('ytdClientFilter'),clientLbl=sel&&sel.value!=='__all__'?sel.options[sel.selectedIndex].text:'All clients';
       const rng=ytdCurrentRange?`${fmtNice(ytdCurrentRange.start)} – ${fmtNice(ytdCurrentRange.end)}`:String(year);
       const php='"₱"#,##0.00',bd={top:{style:'thin'},left:{style:'thin'},bottom:{style:'thin'},right:{style:'thin'}},fill=c=>({type:'pattern',pattern:'solid',fgColor:{argb:'FF'+c}});
-      const tu=ytdYearComplete(year)&&YEBAdmin.anyPaid(),pd=fmtNice(ytdPayoutDate(year));
+      const pd=fmtNice(ytdPayoutDate(year));
       const cols=[['Staff',26],['Client',16],['Hire date',12],['Work days',9],['Days present',9],['PTO',7],['PCH',7],['PA / SL',8],['of which SL',8],['OUT',7],['Counts complete',10],
         ['Eligible basic earnings',16],['Collected 13th month',15],['Monthly base pay',14],['Year End Bonus',14],['Absence days (PA+OUT)',10],['Absence deduction',14],['Less Absences',14],
-        [tu?'True-up (final − paid)':`Forecast (paid ${pd})`,16],['Recorded paid',14],['Notes',40]];
+        [ytdYearComplete(year)?'Final bonus':'Forecast to Dec 31',16],[`Paid ${pd}`,14],[ytdYearComplete(year)?'January true-up':'January true-up (projected)',16],['Notes',40]];
       ws.mergeCells(1,1,1,cols.length);Object.assign(ws.getCell(1,1),{value:`YTD Attendance & Year End Bonus · ${year}`,font:{bold:true,size:14}});
       ws.mergeCells(2,1,2,cols.length);Object.assign(ws.getCell(2,1),{value:`${rng} · Client: ${clientLbl} · Exported ${new Date().toLocaleString('en-US',{timeZone:'Asia/Manila',dateStyle:'medium',timeStyle:'short'})} PHT`,font:{italic:true,color:{argb:'FF555555'}}});
       const H=4;cols.forEach(([t,w],i)=>{const c=ws.getCell(H,i+1);c.value=t;c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill=fill('1F2A44');c.alignment={horizontal:'center',vertical:'middle',wrapText:true};c.border=bd;ws.getColumn(i+1).width=w;});
@@ -8324,18 +8334,18 @@ const C13=(function(){
       rows.forEach((r,i)=>{
         const row=H+1+i,full=r.attendanceCountsComplete,cnt=k=>full?r[k]:(r.autoCounts?.[k]||0);
         const pub=YEBAdmin.row(r.staff.id),paid=pub&&pub.paid_amount!=null?Number(pub.paid_amount):null;
-        const fc=tu&&paid!=null?(r.lessAbsences===null?null:Math.round((r.lessAbsences-paid)*100)/100):r.forecastBonus;
-        const notes=[];if(!full)notes.push('Historical counts needed (automatic counts only)');if(r.missingRateDays)notes.push(`Rate needed for ${r.missingRateDays} day(s)`);if(r.missingHireDate)notes.push('Hire date needed');
+        const pj=YEBAdmin.project(r);
+        const notes=[];if(pj?.waived)notes.push('True-up waived');if(!full)notes.push('Historical counts needed (automatic counts only)');if(r.missingRateDays)notes.push(`Rate needed for ${r.missingRateDays} day(s)`);if(r.missingHireDate)notes.push('Hire date needed');
         const segs=(r.basePaySegments||[]).filter(x=>x.days>0);if(segs.length>1)notes.push('Weighted avg base: '+segs.map(x=>`₱${Number(x.rate).toLocaleString('en-PH')} × ${x.days}d`).join(', '));
         const vals=[r.staff.full_name||'',r.client?.name||'',ytdIsIso(r.staff.hire_date)?r.staff.hire_date:'',r.workingDays,cnt('days_present'),cnt('pto'),cnt('pch'),cnt('pa'),r.sl||0,cnt('out'),full?'Yes':'No',
-          r.missingRateDays?null:num(r.eligibleEarnings),num(r.c13?.total),num(r.monthlyBasePay)||null,num(r.bonus),r.absences,num(r.absenceDeduction),num(r.lessAbsences),num(fc),paid,notes.join(' · ')];
-        vals.forEach((v,j)=>{const c=ws.getCell(row,j+1);c.value=v;c.border=bd;if(j>=11&&j<=19&&j!==15)c.numFmt=php;if(j>=3&&j<=10)c.alignment={horizontal:'center'};});
+          r.missingRateDays?null:num(r.eligibleEarnings),num(r.c13?.total),num(r.monthlyBasePay)||null,num(r.bonus),r.absences,num(r.absenceDeduction),num(r.lessAbsences),num(r.forecastBonus),paid,pj?pj.tu:null,notes.join(' · ')];
+        vals.forEach((v,j)=>{const c=ws.getCell(row,j+1);c.value=v;c.border=bd;if(j>=11&&j<=20&&j!==15)c.numFmt=php;if(j>=3&&j<=10)c.alignment={horizontal:'center'};});
         if(!full)ws.getCell(row,11).fill=fill('FFD6D3');
         if(i%2)for(let j=1;j<=cols.length;j++)if(!ws.getCell(row,j).fill)ws.getCell(row,j).fill=fill('F4F6FA');
       });
       const T=H+1+rows.length,L=n=>ctsColL(n);
       Object.assign(ws.getCell(T,1),{value:`TOTAL (${rows.length} staff)`,font:{bold:true}});
-      [4,5,6,7,8,9,10,12,13,15,16,17,18,19,20].forEach(k=>{const c=ws.getCell(T,k);c.value={formula:`SUM(${L(k)}${H+1}:${L(k)}${T-1})`};c.font={bold:true};if(k>=12&&k!==16)c.numFmt=php;if(k<=10)c.alignment={horizontal:'center'};});
+      [4,5,6,7,8,9,10,12,13,15,16,17,18,19,20,21].forEach(k=>{const c=ws.getCell(T,k);c.value={formula:`SUM(${L(k)}${H+1}:${L(k)}${T-1})`};c.font={bold:true};if(k>=12&&k!==16)c.numFmt=php;if(k<=10)c.alignment={horizontal:'center'};});
       for(let j=1;j<=cols.length;j++){const c=ws.getCell(T,j);c.border={top:{style:'medium'},bottom:{style:'medium'}};c.fill=fill('FFF2CC');}
       Object.assign(ws.getCell(T+2,1),{value:'Year End Bonus = eligible basic earnings ÷ 12 (DOLE 13th-month rule). Less Absences = Year End Bonus − (PA + OUT) × (current monthly rate ÷ 22) ÷ 12. PTO/PCH are paid and not deducted. Unpaid client holidays are not deducted.',font:{italic:true,size:9,color:{argb:'FF555555'}}});
       ws.autoFilter={from:{row:H,column:1},to:{row:T-1,column:cols.length}};
@@ -8346,18 +8356,19 @@ const C13=(function(){
     finally{btn.textContent=label;btn.disabled=!(ytdShownRows||[]).length;}
   }
   function ytdRenderTable(rows,rates,year){
-    {const h=$('ytdFcHead'),pd=fmtNice(ytdPayoutDate(year)).replace(/,?\s*\d{4}$/,'');if(h){const tu=ytdYearComplete(year)&&YEBAdmin.anyPaid();h.innerHTML=tu?'True-up<br>final − paid':`Forecast · paid ${ytdEscape(pd)}<br><span style="font-weight:400;text-transform:none">covers to Dec 31</span>`;h.title=tu?'Final Year End Bonus (data to Dec 31) minus the amount paid on payout day. Settle in the Jan 15 payout via PHP Adjustments.':`Full-year forecast: Less Absences + basic pay still to be earned until Dec 31 ÷ 12, assuming no more absences. Paid on ${pd} (3rd Saturday of December); absences after the data cut-off are trued up in January.`;}}
+    {const h=$('ytdFcHead'),full=ytdYearComplete(year);if(h){h.innerHTML=full?'Final<br>bonus':'Forecast<br>to Dec 31';h.title=full?'Final Year End Bonus: data covers to Dec 31.':'Full-year bonus: Less Absences + basic pay still to be earned until Dec 31 ÷ 12. Covers absences up to the data date; later ones are trued up in January.';}
+      const p=$('yebPdHead');if(p)p.innerHTML=`Paid<br>${ytdEscape(fmtNice(ytdPayoutDate(year)).replace(/,?\s*\d{4}$/,''))}`;}
     $('ytdTable').innerHTML=rows.length?rows.map(r=>`<tr>
       <td class="sticky-col ytd-staff-cell"><b>${ytdEscape(r.staff.full_name)}</b>${window.Reliability?window.Reliability.pillHtml(r.staff.id):''}${r.missingHireDate?'<div class="pill p-bad" style="margin-top:4px">Hire date needed for OUT</div>':''}${Number(year)<=2026&&!r.attendanceCountsComplete?'<div class="pill p-bad" style="margin-top:4px">Historical counts needed</div>':''}${ytdRenderRates(r.staff,rates,year)}${ytdAttendanceEditorHtml(r.staff,r,year)}</td>
       <td class="mono">${r.workingDays}</td>${YTD_COUNT_FIELDS.map(k=>`<td class="mono" title="${!r.attendanceCountsComplete?`Automatic portion only: ${r.autoCounts[k]}; enter historical counts to complete`:''}">${r.attendanceCountsComplete?r[k]:(r.autoCounts[k]>0?r.autoCounts[k]:'—')}${k==='pa'&&r.sl?`<div class="muted" style="font-size:10.5px" title="Sick Leave days, counted with PA">incl. ${r.sl} SL</div>`:''}</td>`).join('')}
-      <td class="mono">${r.missingRateDays?'<span class="pill p-bad">Rate needed</span>':ytdMoney(r.eligibleEarnings)}</td><td class="mono">${C13.cellHtml(r)}</td><td class="mono ytd-mbp">${ytdBasePayCell(r)}</td><td class="mono" title="${r.missingRateDays?`${r.missingRateDays} day(s) have no applicable rate period`:''}">${r.bonus===null?'<span class="pill p-bad">Rate needed</span>':ytdMoney(r.bonus)}</td><td class="mono" title="${r.lessAbsences===null?'Rate needed':`(PA ${r.pa} + OUT ${r.out}) × ₱${Number(r.currentMonthlyRate).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2})} ÷ 22 ÷ 12${r.attendanceCountsComplete?'':' · automatic counts only; enter historical counts to complete'}`}">${r.lessAbsences===null?'<span class="pill p-bad">Rate needed</span>':`<b>${ytdMoney(r.lessAbsences)}</b><span class="ytd-less-ded">− ${ytdMoney(r.absenceDeduction)} (${r.absences} day${r.absences===1?'':'s'}${r.attendanceCountsComplete?'':', partial'})</span>`}</td>${ytdForecastCell(r,year)}
-    </tr>`).join(''):`<tr><td colspan="13" class="muted">No active employees found for this client.</td></tr>`;
+      <td class="mono">${r.missingRateDays?'<span class="pill p-bad">Rate needed</span>':ytdMoney(r.eligibleEarnings)}</td><td class="mono">${C13.cellHtml(r)}</td><td class="mono ytd-mbp">${ytdBasePayCell(r)}</td><td class="mono" title="${r.missingRateDays?`${r.missingRateDays} day(s) have no applicable rate period`:''}">${r.bonus===null?'<span class="pill p-bad">Rate needed</span>':ytdMoney(r.bonus)}</td><td class="mono" title="${r.lessAbsences===null?'Rate needed':`(PA ${r.pa} + OUT ${r.out}) × ₱${Number(r.currentMonthlyRate).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2})} ÷ 22 ÷ 12${r.attendanceCountsComplete?'':' · automatic counts only; enter historical counts to complete'}`}">${r.lessAbsences===null?'<span class="pill p-bad">Rate needed</span>':`<b>${ytdMoney(r.lessAbsences)}</b><span class="ytd-less-ded">− ${ytdMoney(r.absenceDeduction)} (${r.absences} day${r.absences===1?'':'s'}${r.attendanceCountsComplete?'':', partial'})</span>`}</td>${ytdForecastCell(r,year)}${YEBAdmin.cellsHtml(r)}
+    </tr>`).join(''):`<tr><td colspan="15" class="muted">No active employees found for this client.</td></tr>`;
     ytdWrapCentavos($('ytdTable'));
     $('ytdTable').setAttribute('aria-live','polite');
     document.querySelectorAll('[data-ytd-save]').forEach(btn=>btn.onclick=()=>ytdSaveRates(btn.dataset.ytdSave));
     document.querySelectorAll('[data-ytd-count-save]').forEach(btn=>btn.onclick=()=>ytdSaveManualCounts(btn.dataset.ytdCountSave));
     document.querySelectorAll('[data-c13-open]').forEach(btn=>btn.onclick=()=>C13.open(btn.dataset.c13Open));
-    window.Reliability?.bindRows();
+    window.Reliability?.bindRows();YEBAdmin.bind();
   }
   /* ---- Usage saver [Sir Rendy 2026-11-12]: this report downloads every time entry of the year.
      It now runs from a saved copy (this browser) and the heavy download only happens when the admin
@@ -8395,13 +8406,13 @@ const C13=(function(){
     if(ytdBusy)return;ytdBusy=true;
     ytdComputedRows=[];ytdCurrentYear=null;ytdRows=[];
     {const rc=$('relChartCard');if(rc)rc.style.display='none';}
-    $('ytdRun').disabled=true;$('ytdRun').textContent='Loading…';$('ytdTable').innerHTML='<tr><td colspan="13" class="muted">Loading report data…</td></tr>';$('ytdSummary').innerHTML='';
+    $('ytdRun').disabled=true;$('ytdRun').textContent='Loading…';$('ytdTable').innerHTML='<tr><td colspan="15" class="muted">Loading report data…</td></tr>';$('ytdSummary').innerHTML='';
     try{
       const year=ytdSelectedYear(),people=staffList.filter(s=>s.active);
       let range=ytdRangeForYear(year),cached=opts.refresh?null:await ytdCacheGet(year);
       if(!opts.refresh&&!cached){
         ytdRows=[];ytdComputedRows=[];ytdPopulateClientFilter([]);
-        $('ytdTable').innerHTML='<tr><td colspan="13" class="muted">No saved data yet. Click <b>🔄 Refresh data</b> when you need this report (heavy download, once a week).</td></tr>';
+        $('ytdTable').innerHTML='<tr><td colspan="15" class="muted">No saved data yet. Click <b>🔄 Refresh data</b> when you need this report (heavy download, once a week).</td></tr>';
         ytdStatus('Not loaded yet. To save the free data allowance, this report only downloads when you click Refresh data.',false);
         await ytdUsageLine(year,null);return;
       }
@@ -8425,7 +8436,7 @@ const C13=(function(){
       const entry=ytdMem[year];
       if(!snap&&entry&&smallOk){entry.small={at:new Date().toISOString(),rates,manualCounts,c13:c13Raw,rel:relRaw||{excusals:[],visible:false}};await ytdCachePut(year,entry);}
       ytdUsageLine(year,entry);
-      ytdCurrentYear=year;ytdCurrentRange=range;ytdComputedRows=rows;ytdPopulateClientFilter(rows);ytdApplyClientFilter();YEBAdmin.load(year);
+      ytdCurrentYear=year;ytdCurrentRange=range;ytdComputedRows=rows;ytdPopulateClientFilter(rows);ytdApplyClientFilter();YEBAdmin.load(year).then(()=>opts.refresh?YEBAdmin.afterRefresh():null).catch(e=>console.warn('YEB load',e));
       const unknown=rows.filter(r=>r.workdaysUninferable).length,missing=rows.filter(r=>r.missingRateDays).length,noHire=rows.filter(r=>r.missingHireDate).length,historyMissing=rows.filter(r=>!r.attendanceCountsComplete).length;
       let msg=`Loaded ${rows.length} active employees. Days Present counts a shift login or timesheet entry, even with zero payable hours. For 2026, enter historical counts through Sep 27; automatic counts start Sep 28. Earlier years use saved full-year totals. Year End Bonus formula is unchanged.`;
       if(unknown)msg+=` Workdays are not configured/readable for ${unknown} staff member(s), so OUT may be undercounted.`;
@@ -8435,7 +8446,7 @@ const C13=(function(){
       ytdStatus(msg,!!missing||!!historyMissing);
     }catch(e){
       ytdComputedRows=[];ytdCurrentYear=null;ytdRows=[];ytdPopulateClientFilter([]);
-      $('ytdTable').innerHTML='<tr><td colspan="13" class="muted">Report could not be calculated; no partial totals shown.</td></tr>';
+      $('ytdTable').innerHTML='<tr><td colspan="15" class="muted">Report could not be calculated; no partial totals shown.</td></tr>';
       $('ytdSummary').innerHTML='';ytdStatus(`Could not load a complete report: ${e.message}. Check the YTD rate and attendance-count migrations and data permissions, then rerun.`,true);
     }finally{ytdBusy=false;$('ytdRun').disabled=false;$('ytdRun').textContent='🔄 Refresh data';}
   }
@@ -8452,29 +8463,146 @@ const C13=(function(){
      Publish writes one small row per staff (yeb_published). Staff can read their own row only while
      visible=true (RLS), so the 👁 toggle really hides the numbers. Record payout copies the published
      forecast into paid_amount; after Dec 31 the table shows the True-up (final − paid). */
+  /* Unpaid absences (Planned Absence / Sick Leave) already filed for dates after the data date, per staff.
+     Same rules as the report: pending or approved PA/SL count, weekdays only, and PTO/PCH/UCH on the same day wins. */
+  const YEB_LEAVE_TYPES=['pto','pch','uch','planned_absence','sick_leave'],YEB_REQ_STATUS=['pending','approved','paid'];
+  function yebFiledDates(reqs,after,last){
+    const unpaid=t=>t==='planned_absence'||t==='sick_leave',by={};
+    (reqs||[]).forEach(r=>{
+      if(!YEB_LEAVE_TYPES.includes(r.type)||!(unpaid(r.type)?YEB_REQ_STATUS:['approved','paid']).includes(r.status)||!ytdIsIso(r.start_date)||!ytdIsIso(r.end_date))return;
+      const d=by[r.staff_id]=by[r.staff_id]||{};
+      for(let x=r.start_date>after?r.start_date:ytdAddDays(after,1),hi=r.end_date<last?r.end_date:last;x<=hi;x=ytdAddDays(x,1)){
+        if([0,6].includes(ytdDayOfWeek(x)))continue;
+        if(!d[x]||(unpaid(d[x])&&!unpaid(r.type)))d[x]=r.type;
+      }
+    });
+    return new Map(Object.entries(by).map(([id,d])=>[id,Object.keys(d).filter(x=>unpaid(d[x])).sort()]));
+  }
+  const yebR2=v=>Math.round((Number(v)+Number.EPSILON)*100)/100;
+  function yebProject(bonus,filedDays,perDay,paid){const bonusAfter=Math.max(0,Number(bonus)-filedDays*perDay);return{filedDed:yebR2(Number(bonus)-bonusAfter),bonusAfter,tu:yebR2(bonusAfter-Number(paid))};}
+  window.YEBMath={filedDates:yebFiledDates,project:yebProject};
   const YEBAdmin=(()=>{
     let year=null,map=new Map(),loadedFor=null,missing=false,busy=false;
+    let filed=new Map(),filedKey=null,filedErr=false,saveQ=Promise.resolve(),paintT=null;
+    /* Waived true-ups [Sir Rendy 2026-12-23]: e.g. staff with under a month of tenure. The list is kept per year in
+       settings.yeb_trueup_waived; the staff row gets trueup_amount = 0, which is what the Ledger and staff card read. */
+    const WAIVE_KEY='yeb_trueup_waived';let waivedAll={},waiveErr=false;
+    const isWaived=id=>(waivedAll[String(year)]||[]).includes(id);
+    const firstCutOf=y=>nextCutoffOnOrAfter(`${y+1}-01-01`);
+    const waivePatch=y=>({trueup_amount:0,trueup_cutoff:firstCutOf(y),trueup_set_at:new Date().toISOString()});
+    const TU_NULL={trueup_amount:null,trueup_cutoff:null,trueup_set_at:null};
+    async function readWaived(){const {data,error}=await sb.from('settings').select('value').eq('key',WAIVE_KEY).maybeSingle();if(error)throw error;return data?.value||{};}
     const fmtTime=iso=>iso?new Date(iso).toLocaleString('en-US',{timeZone:'Asia/Manila',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+' PHT':'—';
     async function load(y,force){
-      year=y;if(!force&&loadedFor===y){paint();return;}
+      year=y;await loadFiled(y);
+      if(!force&&loadedFor===y){paint();if(ytdCurrentYear===y)ytdApplyClientFilter();return;}
       const {data,error}=await sb.from('yeb_published').select('staff_id,visible,paid_amount,paid_on,published_at,forecast_bonus,as_of,trueup_amount,trueup_cutoff').eq('calendar_year',y);
+      try{waivedAll=await readWaived();waiveErr=false;}catch(e){waiveErr=true;console.warn('YEB waived:',e.message);}
       missing=!!error;map=new Map((data||[]).map(r=>[r.staff_id,r]));loadedFor=y;
       if(error)console.warn('yeb_published:',error.message);
       paint();if(ytdCurrentYear===y)ytdApplyClientFilter();
       if(!error&&!force)syncTrueups();
     }
+    /* One small read: PA/SL already filed after the report's data date (nothing to read once the year is complete). */
+    async function loadFiled(y){
+      const end=ytdCurrentRange?.end,key=`${y}|${end}`;if(filedKey===key||ytdCurrentYear!==y)return;
+      if(!end||end>=`${y}-12-31`){filed=new Map();filedErr=false;filedKey=key;return;}
+      const {data,error}=await sb.from('requests').select('staff_id,type,status,start_date,end_date').in('type',YEB_LEAVE_TYPES).in('status',YEB_REQ_STATUS).gt('end_date',end).lte('start_date',`${y}-12-31`).range(0,999);
+      filedErr=!!error;if(error){console.warn('YEB filed absences:',error.message);filed=new Map();filedKey=null;return;}
+      filed=yebFiledDates(data,end,`${y}-12-31`);filedKey=key;
+    }
+    const lockedRow=p=>!!(p&&p.trueup_cutoff&&p.trueup_cutoff<phDate(new Date()));
+    function filedFor(r){const t=r.staff.termination_date;return (filed.get(r.staff.id)||[]).filter(d=>!ytdIsIso(t)||d<=t);}
+    /* January true-up = bonus with absences to date and filed absences − what was actually paid. */
+    function project(r){
+      const p=map.get(r.staff.id);if(!p||p.paid_amount==null)return null;
+      if(isWaived(r.staff.id))return{tu:0,days:[],filedDed:0,final:true,waived:true};
+      if(lockedRow(p)&&p.trueup_amount!=null)return{tu:Number(p.trueup_amount),days:[],filedDed:0,final:true};
+      const full=ytdYearComplete(year),bonus=full?r.lessAbsences:r.forecastBonus;if(bonus===null)return null;
+      const days=full?[]:filedFor(r);
+      return{...yebProject(bonus,days.length,(Number(r.currentMonthlyRate)||0)/22/12,p.paid_amount),days,final:full};
+    }
+    function tuInner(r){
+      const p=map.get(r.staff.id);if(!p||p.paid_amount==null)return '<span class="muted" style="font-size:10px">Enter paid</span>';
+      const x=project(r);if(x?.waived)return '<b style="color:var(--muted)">Waived</b><div class="muted" style="font-size:9.5px">no true-up</div>';if(!x)return '<span class="pill p-bad">Rate needed</span>';
+      return `<b style="color:${x.tu<0?'var(--rose)':x.tu>0?'#86efac':'inherit'}">${x.tu<0?'−':x.tu>0?'+':''}${ytdMoney(Math.abs(x.tu))}</b><div class="muted" style="font-size:9.5px">${x.final?'final':'projected'}${x.days.length?` · incl. ${x.days.length} filed`:''}${filedErr&&!x.final?' · filed absences not loaded':''}</div>`;
+    }
+    function cellsHtml(r){
+      const p=map.get(r.staff.id),paid=p&&p.paid_amount!=null?Number(p.paid_amount).toFixed(2):'',id=ytdEscape(r.staff.id);
+      const why=missing||loadedFor!==ytdCurrentYear?'Loading…':lockedRow(p)?'Locked: the January payout has passed.':!p&&(r.forecastBonus===null||r.lessAbsences===null)?'Rate needed first.':'';
+      return `<td class="yeb-pd"><input type="text" inputmode="decimal" data-yeb-paid="${id}" aria-label="Amount paid to ${ytdEscape(r.staff.full_name)}" placeholder="not set" value="${paid}" ${why?`disabled title="${why}"`:''}><span class="yeb-pd-msg" data-yeb-msg="${id}" role="status" aria-live="polite"></span></td><td class="mono yeb-pd"><span data-yeb-tu="${id}">${tuInner(r)}</span>${p?`<label class="yeb-wv" title="No January true-up for this person this year, for example under a month of tenure. The amount paid stays final."><input type="checkbox" data-yeb-waive="${id}" ${isWaived(r.staff.id)?'checked':''} ${why||waiveErr?'disabled':''} aria-label="Waive true-up for ${ytdEscape(r.staff.full_name)}">Waive</label>`:''}</td>`;
+    }
+    function bind(){
+      const all=[...document.querySelectorAll('[data-yeb-paid]')];
+      document.querySelectorAll('[data-yeb-waive]').forEach(el=>el.onchange=()=>{saveQ=saveQ.then(()=>saveWaive(el.dataset.yebWaive,el)).catch(e=>console.warn('YEB waive',e));});
+      all.forEach((el,i)=>{
+        el.onchange=()=>{saveQ=saveQ.then(()=>savePaid(el.dataset.yebPaid,el)).catch(e=>console.warn('YEB paid',e));};
+        el.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const n=all.slice(i+1).find(x=>!x.disabled);if(n){n.focus();n.select();}else el.blur();}};
+      });
+    }
+    const YEB_COLS='staff_id,visible,paid_amount,paid_on,published_at,forecast_bonus,as_of,trueup_amount,trueup_cutoff';
+    const rowMsg=(id,t,c)=>{const m=document.querySelector(`[data-yeb-msg="${CSS.escape(id)}"]`);if(m){m.textContent=t;m.className='yeb-pd-msg'+(c?' '+c:'');}};
+    function redrawTu(id,r){const sp=document.querySelector(`[data-yeb-tu="${CSS.escape(id)}"]`);if(sp){sp.innerHTML=tuInner(r);ytdWrapCentavos(sp.closest('tr'));}clearTimeout(paintT);paintT=setTimeout(paint,600);}
+    async function saveWaive(id,el){
+      const y=ytdCurrentYear,r=(ytdComputedRows||[]).find(x=>x.staff.id===id),on=el.checked;if(!r||y===null||y!==year||!map.has(id))return;
+      rowMsg(id,'Saving…');
+      try{
+        /* The list is saved first: if the second write fails, the year-end run still treats this person as waived. */
+        const cur=await readWaived(),set=new Set(cur[String(y)]||[]);on?set.add(id):set.delete(id);cur[String(y)]=[...set];
+        const w=await sb.from('settings').upsert({key:WAIVE_KEY,value:cur}).select('key');if(w.error||!w.data?.length)throw new Error(w.error?.message||'no row returned');
+        waivedAll=cur;
+        const {data,error}=await sb.from('yeb_published').update(on?waivePatch(y):TU_NULL).eq('staff_id',id).eq('calendar_year',y).select(YEB_COLS);
+        if(error||!data?.[0])throw new Error(error?.message||'no row returned');
+        map.set(id,data[0]);redrawTu(id,r);rowMsg(id,on?'✓ True-up waived':'✓ True-up back on','ok');
+      }catch(e){el.checked=isWaived(id);redrawTu(id,r);rowMsg(id,'Not fully saved: '+e.message+'. Tick it again.','bad');return;}
+      if(!on&&ytdYearComplete(y))await syncTrueups();
+    }
+    async function savePaid(id,el){
+      const y=ytdCurrentYear,r=(ytdComputedRows||[]).find(x=>x.staff.id===id),old=map.get(id);if(!r||y===null||y!==year)return;
+      const msg=(t,c)=>rowMsg(id,t,c);
+      const back=()=>{el.value=old&&old.paid_amount!=null?Number(old.paid_amount).toFixed(2):'';};
+      const raw=el.value.replace(/[₱,\s]/g,''),val=raw===''?null:Number(raw);
+      if(raw!==''&&!/^\d+(\.\d{1,2})?$/.test(raw))return msg('Not saved: enter a peso amount','bad');
+      if((old&&old.paid_amount!=null?Number(old.paid_amount):null)===val){back();return msg('');}
+      if(lockedRow(old)){back();return msg('Locked','bad');}
+      const fc=Number(r.forecastBonus);
+      if(val!==null&&fc>0&&(val>fc*1.5||val<fc*0.5)&&!confirm(`Check the amount for ${r.staff.full_name}.\n\nYou typed ${ytdMoney(val)}, but the bonus is ${ytdMoney(fc)}.\n\nSave it anyway?`)){back();return msg('Not saved');}
+      if(val===null&&!confirm(`Clear the recorded payout for ${r.staff.full_name}?`)){back();return msg('');}
+      msg('Saving…');
+      const now=new Date().toISOString(),patch=val===null?{paid_amount:null,paid_on:null,paid_recorded_at:null,...(isWaived(id)?{}:TU_NULL)}:{paid_amount:val,paid_on:(old&&old.paid_on)||ytdPayoutDate(y),paid_recorded_at:now,...(isWaived(id)?waivePatch(y):{})};
+      const q=old?sb.from('yeb_published').update(patch).eq('staff_id',id).eq('calendar_year',y):sb.from('yeb_published').upsert({...payloadFor(r,now),...patch},{onConflict:'staff_id,calendar_year'});
+      const {data,error}=await q.select(YEB_COLS);
+      if(error||!data||!data[0]){return msg('Not saved: '+(error?error.message:'no row returned'),'bad');}
+      map.set(id,data[0]);if(el.isConnected)el.value=val===null?'':val.toFixed(2);
+      redrawTu(id,r); // the bar repaints after a short delay so a button being clicked right now isn't replaced
+      msg(val===null?'Cleared':'✓ Saved','ok');
+      if(ytdYearComplete(y)&&val!==null)await syncTrueups();
+    }
+    /* After a heavy refresh, already-published staff cards follow the new data. Paid amounts are never touched. */
+    async function afterRefresh(){
+      if(busy||ytdCurrentYear===null||ytdCurrentYear!==year)return;
+      const rows=eligible().filter(r=>map.has(r.staff.id)&&!lockedRow(map.get(r.staff.id)));
+      if(rows.length){
+        busy=true;
+        try{const now=new Date().toISOString(),{error}=await sb.from('yeb_published').upsert(rows.map(r=>payloadFor(r,now)),{onConflict:'staff_id,calendar_year'});if(error)throw error;}
+        catch(e){alert('Data refreshed, but the staff bonus cards were not updated: '+e.message+'\n\nClick "Update numbers" to try again.');}
+        finally{busy=false;}
+        await load(ytdCurrentYear,true);
+      }
+      await syncTrueups();
+    }
     /* Automatic January true-up [Sir Rendy 2026-12-06]: once this report's data reaches Dec 31, every staff member
        with a recorded payout gets final numbers + trueup_amount (final − paid) on the next payout cutoff (normally
        Jan 15). The Ledger adds it to "Adjustments" automatically. A cutoff that has already passed is never changed. */
     async function syncTrueups(){
-      if(busy||ytdCurrentYear!==year||!ytdYearComplete(year))return;
+      if(busy||waiveErr||ytdCurrentYear!==year||!ytdYearComplete(year))return; // unknown waivers: never write a true-up
       const today=phDate(new Date()),firstCut=nextCutoffOnOrAfter(today>`${year+1}-01-01`?today:`${year+1}-01-01`);
       const byId=new Map((ytdComputedRows||[]).map(r=>[r.staff.id,r]));
       const updates=[];
       map.forEach((pub,id)=>{
         if(pub.paid_amount==null)return;const r=byId.get(id);if(!r||r.lessAbsences===null)return;
         if(pub.trueup_cutoff&&pub.trueup_cutoff<today)return; // that payout has passed: locked
-        const tu=Math.round((r.lessAbsences-Number(pub.paid_amount))*100)/100,cut=pub.trueup_cutoff||firstCut;
+        const tu=isWaived(id)?0:Math.round((r.lessAbsences-Number(pub.paid_amount))*100)/100,cut=pub.trueup_cutoff||firstCut;
         if(pub.trueup_amount!=null&&Math.abs(Number(pub.trueup_amount)-tu)<0.005&&pub.as_of===ytdCurrentRange.end)return;
         const segs=(r.basePaySegments||[]).filter(x=>x.days>0);
         updates.push({id,patch:{as_of:ytdCurrentRange.end,monthly_base_pay:Math.round((r.monthlyBasePay||0)*100)/100,
@@ -8497,30 +8625,33 @@ const C13=(function(){
       if(missing){bar.innerHTML='<b>🎄 Staff bonus view</b><span class="muted">Setup needed: run <code>supabase/yeb.sql</code> in the Supabase SQL Editor, then reload.</span>';return;}
       const rows=[...map.values()],vis=rows.length&&rows.every(r=>r.visible),some=rows.some(r=>r.visible),last=rows.reduce((m,r)=>r.published_at>m?r.published_at:m,''),paid=rows.filter(r=>r.paid_amount!=null).length,pd=fmtNice(ytdPayoutDate(year));
       bar.innerHTML=`<b>🎄 Staff bonus view</b>
-        <span class="muted">${rows.length?`Published for ${rows.length} staff · ${ytdEscape(fmtTime(last))}${paid?` · payout recorded for ${paid}`:''}`:'Not published yet'}</span>
-        ${(()=>{const tu=rows.filter(r=>r.trueup_amount!=null);if(tu.length){const sum=tu.reduce((a,r)=>a+Number(r.trueup_amount),0),cuts=[...new Set(tu.map(r=>r.trueup_cutoff))].map(c=>fmtNice(c)).join(', ');return `<span class="pill p-good" title="Added automatically to the Ledger's Adjustments column on that payout. Negative = deducted from the staff member.">✓ True-up auto-added to ${ytdEscape(cuts)} payout · ${tu.length} staff · net ${sum<0?'−':'+'}${ytdMoney(Math.abs(sum))}</span>`;}
+        <span class="muted">${rows.length?`Published for ${rows.length} staff · ${ytdEscape(fmtTime(last))}${` · payout recorded for ${paid} of ${rows.length}`}${rows.some(r=>isWaived(r.staff_id))?` · true-up waived for ${rows.filter(r=>isWaived(r.staff_id)).length}`:''}`:'Not published yet'}</span>
+        ${(()=>{const tu=rows.filter(r=>r.trueup_amount!=null&&!isWaived(r.staff_id));if(tu.length){const sum=tu.reduce((a,r)=>a+Number(r.trueup_amount),0),cuts=[...new Set(tu.map(r=>r.trueup_cutoff))].map(c=>fmtNice(c)).join(', ');return `<span class="pill p-good" title="Added automatically to the Ledger's Adjustments column on that payout. Negative = deducted from the staff member.">✓ True-up auto-added to ${ytdEscape(cuts)} payout · ${tu.length} staff · net ${sum<0?'−':'+'}${ytdMoney(Math.abs(sum))}</span>`;}
           if(paid&&!ytdYearComplete(year)&&phDate(new Date())>`${year}-12-31`)return `<span class="pill p-bad" title="The saved data stops before Dec 31.">Click 🔄 Refresh data to finish the ${year} true-up</span>`;return '';})()}
         <span style="flex:1"></span>
         <button class="btn btn-ghost" id="yebPublish" title="Save each staff member's numbers from this report (staff with a client only). Does not change visibility.">📣 ${rows.length?'Update numbers':'Publish numbers'}</button>
         <button class="btn ${vis?'btn-teal':'btn-ghost'}" id="yebVisible" ${rows.length?'':'disabled'} title="Staff see their own card on Contractor Profile and a notice on Time Tracker only while this is ON.">👁 Visible to staff: ${vis?'ON':some?'PARTIAL':'OFF'}</button>
-        <button class="btn btn-gold" id="yebPaid" ${rows.length?'':'disabled'} title="Record the published forecast as the amount paid on ${ytdEscape(pd)}.">💸 Record payout (${ytdEscape(pd.replace(/,?\s*\d{4}$/,''))})</button>`;
+        <button class="btn btn-gold" id="yebPaid" ${rows.length&&paid<rows.length?'':'disabled'} title="Fills in the published forecast for staff whose Paid box is still blank. Amounts you typed are kept.">${rows.length&&paid===rows.length?'✓ Payout recorded':`💸 Record payout (${rows.length-paid} blank)`}</button>`;
       $('yebPublish').onclick=publish;$('yebVisible').onclick=()=>setVisible(!vis);$('yebPaid').onclick=recordPaid;
     }
+    function payloadFor(r,now){
+      const segs=(r.basePaySegments||[]).filter(x=>x.days>0);
+      return{staff_id:r.staff.id,calendar_year:ytdCurrentYear,as_of:ytdCurrentRange?.end||'',payout_date:ytdPayoutDate(ytdCurrentYear),
+        monthly_base_pay:Math.round((r.monthlyBasePay||0)*100)/100,
+        base_pay_note:segs.length>1?'weighted avg · '+segs.map(x=>`₱${Number(x.rate).toLocaleString('en-PH')} × ${x.days}d`).join(' / '):'current rate',
+        eligible_earnings:r.eligibleEarnings,year_end_bonus:r.bonus,pa_days:r.pa,out_days:r.out,
+        absence_deduction:r.absenceDeduction,less_absences:r.lessAbsences,
+        forecast_add:r.forecastAdd,forecast_bonus:r.forecastBonus,published_at:now,published_by:me.id};
+    }
     async function publish(){
-      if(busy||ytdCurrentYear===null)return;const rows=eligible();
+      await saveQ;if(busy||ytdCurrentYear===null)return;const rows=eligible();
       if(!rows.length)return alert('Nothing to publish: no staff with a client and a complete rate.');
       const asOf=ytdCurrentRange?.end||'',pd=ytdPayoutDate(ytdCurrentYear);
-      if(!confirm(`Publish Year End Bonus numbers for ${rows.length} staff?\n\nData as of ${fmtNice(asOf)} · payout ${fmtNice(pd)} (covers to Dec 31).\nVisibility stays as it is (${[...map.values()].some(r=>r.visible)?'currently visible':'currently hidden'} for staff).`))return;
+      if(!confirm(`Publish Year End Bonus numbers for ${rows.length} staff?\n\nData as of ${fmtNice(asOf)} · payout ${fmtNice(pd)} (covers to Dec 31).\nAmounts in the Paid column are kept. Visibility stays as it is (${[...map.values()].some(r=>r.visible)?'currently visible':'currently hidden'} for staff).`))return;
       busy=true;
       try{
         const now=new Date().toISOString();
-        const payload=rows.map(r=>{const segs=(r.basePaySegments||[]).filter(x=>x.days>0);return{
-          staff_id:r.staff.id,calendar_year:ytdCurrentYear,as_of:asOf,payout_date:pd,
-          monthly_base_pay:Math.round((r.monthlyBasePay||0)*100)/100,
-          base_pay_note:segs.length>1?'weighted avg · '+segs.map(x=>`₱${Number(x.rate).toLocaleString('en-PH')} × ${x.days}d`).join(' / '):'current rate',
-          eligible_earnings:r.eligibleEarnings,year_end_bonus:r.bonus,pa_days:r.pa,out_days:r.out,
-          absence_deduction:r.absenceDeduction,less_absences:r.lessAbsences,
-          forecast_add:r.forecastAdd,forecast_bonus:r.forecastBonus,published_at:now,published_by:me.id};});
+        const payload=rows.map(r=>payloadFor(r,now));
         const {error}=await sb.from('yeb_published').upsert(payload,{onConflict:'staff_id,calendar_year'});
         if(error)throw error;
         await load(ytdCurrentYear,true);
@@ -8528,24 +8659,26 @@ const C13=(function(){
     }
     async function setVisible(on){
       if(busy||ytdCurrentYear===null)return;
-      if(!confirm(on?'Make the Year End Bonus card visible to staff?\n\nEach person sees only their own numbers (Contractor Profile + a Time Tracker notice until payout day).':'Hide the Year End Bonus card from all staff?'))return;
+      await saveQ;const noPay=[...map.values()].filter(r=>r.paid_amount==null).length;
+      if(!confirm(on?(noPay&&phDate(new Date())>=ytdPayoutDate(ytdCurrentYear)?`⚠️ ${noPay} staff have no Paid amount yet, so their card won't show a payment or the January true-up.\n\n`:'')+'Make the Year End Bonus card visible to staff?\n\nEach person sees only their own numbers (Contractor Profile + a Time Tracker notice until payout day).':'Hide the Year End Bonus card from all staff?'))return;
       busy=true;
       try{const {error}=await sb.from('yeb_published').update({visible:on}).eq('calendar_year',ytdCurrentYear);if(error)throw error;await load(ytdCurrentYear,true);}
       catch(e){alert('Could not change visibility: '+e.message);}finally{busy=false;}
     }
     async function recordPaid(){
-      if(busy||ytdCurrentYear===null)return;
-      const rows=[...map.values()].filter(r=>r.forecast_bonus!=null),pd=ytdPayoutDate(ytdCurrentYear);
-      const already=rows.filter(r=>r.paid_amount!=null).length;
-      if(!confirm(`Record the payout for ${rows.length} staff?\n\nEach person's paid amount = their published forecast (latest publish ${fmtTime([...map.values()].reduce((m,r)=>r.published_at>m?r.published_at:m,''))}), paid on ${fmtNice(pd)}.${already?`\n\n⚠️ ${already} already have a recorded payout — it will be overwritten.`:''}\n\nTip: click Update numbers first so the amounts match what you are paying.`))return;
+      await saveQ;if(busy||ytdCurrentYear===null)return;
+      const pd=ytdPayoutDate(ytdCurrentYear),all=[...map.values()],rows=all.filter(r=>r.forecast_bonus!=null&&r.paid_amount==null),typed=all.length-rows.length;
+      if(!rows.length)return alert('Every published staff member already has a Paid amount.');
+      const nm=id=>((staffList||[]).find(s=>s.id===id)||{}).full_name||'—';
+      if(!confirm(`Fill in the payout for ${rows.length} staff with a blank Paid box?\n\n${rows.map(r=>`${nm(r.staff_id)}: ${ytdMoney(r.forecast_bonus)}`).join('\n')}\n\nPaid on ${fmtNice(pd)}.${typed?` The ${typed} amount(s) already entered are kept.`:''} You can still correct any amount in the Paid column.`))return;
       busy=true;
       try{
         const at=new Date().toISOString();
-        for(const r of rows){const {error}=await sb.from('yeb_published').update({paid_amount:r.forecast_bonus,paid_on:pd,paid_recorded_at:at}).eq('staff_id',r.staff_id).eq('calendar_year',ytdCurrentYear);if(error)throw error;}
-        await load(ytdCurrentYear,true);
+        for(const r of rows){const {error}=await sb.from('yeb_published').update({paid_amount:r.forecast_bonus,paid_on:pd,paid_recorded_at:at}).eq('staff_id',r.staff_id).eq('calendar_year',ytdCurrentYear).is('paid_amount',null);if(error)throw error;}
       }catch(e){alert('Could not record payout: '+e.message);}finally{busy=false;}
+      await load(ytdCurrentYear,true);await syncTrueups();
     }
-    return {load,row,anyPaid};
+    return {load,row,anyPaid,project,cellsHtml,bind,afterRefresh};
   })();
   window.YTDAttendanceMath={addMonths:ytdAddMonths,parseWorkdays:ytdParseWorkdays,ratesForDate:ytdRatesForDate,defaultPeriods:ytdDefaultPeriods,effectivePay:ytdGetEffectivePay,bonus:ytdBonus,absenceDeduction:ytdAbsenceDeduction,lessAbsences:ytdLessAbsences,rangeForYear:ytdRangeForYear,computeRows:ytdComputeRows,loadAttendance:ytdLoadAttendance,filterByClient:ytdFilterRowsByClient,autoStart:YTD_AUTO_START,applyClientFilter:ytdApplyClientFilter};
   window.initYtdAttendance=initYtdAttendance;
@@ -8567,17 +8700,42 @@ const C13=(function(){
       })();
       return loading;
     }
-    function cardHtml(r){
+    /* This person's own PA/SL filed after the data date (tiny read of their own requests, each time the card opens). */
+    async function ownFiled(r){
+      const last=`${r.calendar_year}-12-31`;
+      try{
+        const {data,error}=await sb.from('requests').select('staff_id,type,status,start_date,end_date').eq('staff_id',me.id).in('type',YEB_LEAVE_TYPES).in('status',YEB_REQ_STATUS).gt('end_date',r.as_of).lte('start_date',last);
+        return error?null:(yebFiledDates(data,r.as_of,last).get(me.id)||[]);
+      }catch(_){return null;}
+    }
+    /* Rate used for absences = the current rate: the last segment of the weighted note, or the base pay itself. */
+    function perDayOf(r){const m=[...String(r.base_pay_note||'').matchAll(/₱([\d,.]+) ×/g)].pop();return (m?Number(m[1].replace(/,/g,'')):Number(r.monthly_base_pay)||0)/22/12;}
+    /* Projected January true-up [Sir Rendy 2026-12-23]: shows how absences change the Jan 15 payout before the year closes. */
+    function projHtml(r,filed){
+      const paid=Number(r.paid_amount),per=perDayOf(r),n=(filed||[]).length,x=yebProject(r.forecast_bonus,n,per,paid),short=d=>fmtNice(d).replace(/,?\s*\d{4}$/,''),days=(r.pa_days||0)+(r.out_days||0);
+      const eff=x.tu<0?`${money(-x.tu)} will be deducted from your Jan 15 payout.`:x.tu>0?`${money(x.tu)} will be added to your Jan 15 payout.`:'No adjustment so far.';
+      return `<div class="yeb-proj"><b style="font-size:13.5px">Projected January true-up</b>
+      <table class="yeb-calc" style="margin-top:4px"><tbody>
+      <tr><td>Bonus with absences up to ${escapeHtml(short(r.as_of))}<div class="muted" style="font-size:11px">${days} unpaid day${days===1?'':'s'} already deducted</div></td><td>${money(r.forecast_bonus)}</td></tr>
+      ${n?`<tr><td>Less absences you filed after that<div class="muted" style="font-size:11px">${n} day${n===1?'':'s'}: ${filed.map(d=>escapeHtml(short(d))).join(', ')}</div></td><td class="neg">− ${money(x.filedDed)}</td></tr>`:''}
+      <tr><td>Already paid to you</td><td>− ${money(paid)}</td></tr>
+      <tr class="tot"><td>On your Jan 15 payout</td><td class="${x.tu<0?'neg':''}">${x.tu<0?'− ':x.tu>0?'+ ':''}${money(Math.abs(x.tu))}</td></tr></tbody></table>
+      <div style="font-size:12.5px;margin-top:4px">${eff}</div>
+      <div class="muted" style="font-size:11.5px;margin-top:4px;line-height:1.45">Each further unpaid absence until Dec 31 lowers it by ${money(per)}. OUT days after ${escapeHtml(short(r.as_of))} are added when the admin refreshes the data. Final once the year ends.${filed===null?' Your filed absences could not be loaded just now; reopen this page to try again.':''}</div></div>`;
+    }
+    function cardHtml(r,filed){
       const y=r.calendar_year,pd=r.payout_date||(window.ytdPayoutDate?window.ytdPayoutDate(y):`${y}-12-19`),final=r.as_of>=`${y}-12-31`;
       const paid=r.paid_amount!=null?Number(r.paid_amount):null,days=(r.pa_days||0)+(r.out_days||0);
-      const tu=final&&paid!=null?Math.round((Number(r.less_absences)-paid)*100)/100:null;
+      const tuCalc=paid!=null?Math.round((Number(r.less_absences)-paid)*100)/100:null;
+      /* A saved true-up is authoritative. Saved as 0 while the numbers say otherwise (or before year end) = waived by the admin. */
+      const savedTu=r.trueup_amount!=null?Number(r.trueup_amount):null,waived=savedTu===0&&paid!=null&&(!final||Math.abs(tuCalc)>0.004),tu=final&&paid!=null?(savedTu!==null?savedTu:tuCalc):null;
       const headLbl=paid!=null?`Paid on ${fmtNice(r.paid_on||pd)}`:`Your bonus · paid ${fmtNice(pd)}`;
       const headAmt=paid!=null?paid:r.forecast_bonus;
-      const tuLine=tu===null?'':`<div class="note" style="margin:0 0 12px;font-size:12.5px">${tu===0?'✅ Final check done — no January adjustment needed.':tu<0?`January true-up: <b class="neg">− ${money(-tu)}</b> on the Jan 15 payout, for unpaid days after the bonus was paid.`:`January true-up: <b style="color:#86efac">+ ${money(tu)}</b> added to the Jan 15 payout.`}</div>`;
+      const tuLine=waived?'<div class="note" style="margin:0 0 12px;font-size:12.5px">✅ Your bonus is final. There is no January true-up for you this year, so later absences will not change it.</div>':tu===null?'':`<div class="note" style="margin:0 0 12px;font-size:12.5px">${tu===0?'✅ Final check done — no January adjustment needed.':tu<0?`January true-up: <b class="neg">− ${money(-tu)}</b> on the Jan 15 payout, for unpaid days after the bonus was paid.`:`January true-up: <b style="color:#86efac">+ ${money(tu)}</b> added to the Jan 15 payout.`}</div>`;
       return `<div class="hdr"><div><h3 style="font-size:15px">🎄 My Year End Bonus · ${y}</h3><div class="muted" style="font-size:12.5px;margin-top:3px">Only you and the admin can see this.</div></div><span class="pill p-good" style="white-space:nowrap">✓ Reviewed by admin</span></div>
       <div class="yeb-hero"><div><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">${escapeHtml(headLbl)}</div><div class="yeb-amt">${money(headAmt)}</div></div>
-      <div style="flex:1;min-width:220px"><span class="yeb-chip">📅 Data as of ${escapeHtml(fmtNice(r.as_of))}</span><span class="yeb-chip">💸 Payout: ${escapeHtml(fmtNice(pd))}</span><div class="muted" style="font-size:11.5px;margin-top:6px;line-height:1.45">${paid!=null&&!final?'Paid in full for the whole year. ':''}The bonus covers the whole year and assumes no more absences after the data date. Any Planned Absence, Sick Leave or OUT day after that lowers it by (monthly rate ÷ 22) ÷ 12, settled on the Jan 15 payout.</div></div></div>
-      ${tuLine}
+      <div style="flex:1;min-width:220px"><span class="yeb-chip">📅 Data as of ${escapeHtml(fmtNice(r.as_of))}</span><span class="yeb-chip">💸 Payout: ${escapeHtml(fmtNice(pd))}</span><div class="muted" style="font-size:11.5px;margin-top:6px;line-height:1.45">${paid!=null&&!final?'Paid in full for the whole year. ':''}${waived?'':'The bonus covers the whole year and assumes no more absences after the data date. Any Planned Absence, Sick Leave or OUT day after that lowers it by (monthly rate ÷ 22) ÷ 12, settled on the Jan 15 payout.'}</div></div></div>
+      ${tuLine}${paid!=null&&!final&&!waived?projHtml(r,filed):''}
       <div class="yeb-grid"><div class="stat"><div class="k">Monthly Base Pay</div><div class="v mono">${money(r.monthly_base_pay)}</div><div class="muted" style="font-size:11px;margin-top:3px">${escapeHtml(r.base_pay_note||'')}</div></div><div class="stat"><div class="k">Basic earned so far</div><div class="v mono">${money(r.eligible_earnings)}</div><div class="muted" style="font-size:11px;margin-top:3px">Jan 1 – ${escapeHtml(fmtNice(r.as_of).replace(/,?\s*\d{4}$/,''))}</div></div><div class="stat"><div class="k">Unpaid days deducted</div><div class="v mono">${days}</div><div class="muted" style="font-size:11px;margin-top:3px">PA/SL ${r.pa_days||0} · OUT ${r.out_days||0}</div></div></div>
       <details open><summary style="cursor:pointer;color:var(--teal);font-size:12px;font-weight:600">How your bonus is computed</summary>
       <table class="yeb-calc" style="margin-top:8px"><tbody>
@@ -8615,7 +8773,8 @@ const C13=(function(){
         if(Number(t.slice(5,7))>=11&&t<=pd){card.innerHTML=lockedHtml(y);card.classList.remove('hide');}else card.classList.add('hide');
         return;
       }
-      card.innerHTML=cardHtml(r);card.classList.remove('hide');
+      const filed=r.paid_amount!=null&&!(r.as_of>=`${r.calendar_year}-12-31`)?await ownFiled(r):[];
+      card.innerHTML=cardHtml(r,filed);card.classList.remove('hide');
     }
     async function punch(){
       const el=$('yebStrip');if(!el||!me||me.role==='admin')return;
@@ -8625,7 +8784,7 @@ const C13=(function(){
       el.classList.remove('hide');
       $('yebStripGo').onclick=()=>{go('v-profile');setTimeout(()=>$('pfYebCard')?.scrollIntoView({behavior:'smooth',block:'start'}),250);};
     }
-    return {profile,punch};
+    return {profile,punch,cardHtml};
   })();
   window.ytdPatchSnapshot=async function(patch){const y=ytdCurrentYear,e=y&&ytdMem[y];if(!e||!e.small)return;e.small.rel=Object.assign({},e.small.rel||{},patch);await ytdCachePut(y,e);};
 })();
