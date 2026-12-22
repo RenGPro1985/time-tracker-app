@@ -1065,7 +1065,8 @@ Juan Dela Cruz, juan.delacruz, juan@company.com"></textarea>
             <button class="btn btn-ghost" id="dlDetail">Download detail CSV</button>
           </div>
         </div>
-        <table><thead><tr><th>Staff</th><th>Days</th><th>Billable</th><th style="white-space:normal;max-width:60px">Non-<br>billable</th><th style="white-space:normal;max-width:60px" title="Minutes over the allowance cap across 15min/30min/60min/Personal/Bio breaks, summed for the period">Over<br>Break</th><th style="white-space:normal;max-width:60px">Personal<br>Breaks</th><th style="white-space:normal;max-width:60px">Personal<br>Minutes</th><th style="white-space:normal;max-width:60px">Bio<br>Breaks</th><th style="white-space:normal;max-width:60px">Bio<br>Minutes</th><th>Total</th><th>Billable %</th><th style="white-space:normal;max-width:70px" title="Billable hours minus total Personal Break and Bio Break minutes for the period">Actual<br>Working<br>Hours</th></tr></thead><tbody id="sheetTable"></tbody></table>
+        <div class="row hide" id="ixBar" style="gap:10px;flex-wrap:wrap;margin-bottom:8px"><span class="muted" id="ixMsg" style="font-size:12px" aria-live="polite"></span><button class="btn btn-ghost hide" id="ixReset" style="padding:5px 10px;font-size:12px">Include everyone</button></div>
+        <table><thead><tr><th id="ixHead" class="hide" style="width:34px" title="On the client invoice"><input type="checkbox" id="ixAll" style="width:18px;height:18px;margin:0;accent-color:var(--gold);cursor:pointer" aria-label="Include or exclude everyone on the client invoice"></th><th>Staff</th><th>Days</th><th>Billable</th><th style="white-space:normal;max-width:60px">Non-<br>billable</th><th style="white-space:normal;max-width:60px" title="Minutes over the allowance cap across 15min/30min/60min/Personal/Bio breaks, summed for the period">Over<br>Break</th><th style="white-space:normal;max-width:60px">Personal<br>Breaks</th><th style="white-space:normal;max-width:60px">Personal<br>Minutes</th><th style="white-space:normal;max-width:60px">Bio<br>Breaks</th><th style="white-space:normal;max-width:60px">Bio<br>Minutes</th><th>Total</th><th>Billable %</th><th style="white-space:normal;max-width:70px" title="Billable hours minus total Personal Break and Bio Break minutes for the period">Actual<br>Working<br>Hours</th></tr></thead><tbody id="sheetTable"></tbody></table>
       </div>
       <div class="card">
         <div class="hdr"><div><h3 style="font-size:15px">Daily hours grid</h3><div id="gridTotal" class="hide" style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:6px"></div></div>
@@ -4550,6 +4551,7 @@ async function runSheet(){
   const [ents,shifts]=await Promise.all([fetchEntriesRange(start,end,people.map(s=>s.id)),fetchShiftsRange(start,end,people.map(s=>s.id))]);
   const sdm=buildShiftDateMap(shifts);
   const ssm=buildShiftSpanMap(shifts);
+  const ix=await InvExcl.forSheet($('pType').value==='biweekly'?start:null);
   sheetRows=[];sheetDetail=[];
   const OVERBREAK_ACTS=['15min Break','30min Break','60min Break','Personal Break','Bio Break','H2O Break'];
   people.forEach(s=>{
@@ -4567,6 +4569,7 @@ async function runSheet(){
       personalMinutes+=sum.per['Personal Break']||0;
       bioMinutes+=sum.per['Bio Break']||0;
       byDay[d].forEach(e=>sheetDetail.push({
+        staffId:s.id,clientId:s.client_id,ixStart:ix.start,
         staff:s.full_name,username:s.username,client:(clients.find(c=>c.id===s.client_id)||{}).name||'',
         date:d,activity:e.activity,start:phTime(new Date(e.started_at)),end:e.ended_at?phTime(new Date(e.ended_at)):'(still running)',
         minutes:Math.round(entryMinutesForReport(e,shifts)),billing_rule:detailBillingRule(e.activity)}));
@@ -4574,11 +4577,11 @@ async function runSheet(){
     // Actual Working Hours = Billable minus ALL Personal Break + Bio Break time for the
     // period (not just the over-allowance portion) — floored at 0 defensively.
     const actualWorking=Math.max(0,bill-personalMinutes-bioMinutes);
-    sheetRows.push({staffId:s.id,name:s.full_name,client:(clients.find(c=>c.id===s.client_id)||{}).name||'—',days:Object.keys(byDay).length,bill,non,overBreak,personalCount,personalMinutes,bioCount,bioMinutes,actualWorking,total:bill+non,
+    sheetRows.push({staffId:s.id,clientId:s.client_id,ixStart:ix.start,name:s.full_name,client:(clients.find(c=>c.id===s.client_id)||{}).name||'—',days:Object.keys(byDay).length,bill,non,overBreak,personalCount,personalMinutes,bioCount,bioMinutes,actualWorking,total:bill+non,
       clientName:sc?sc.name:null,window:sc?`${shiftLabelFor(sc,'–')} PHT`:null});
   });
   renderSheetWarnings();
-  $('sheetTable').innerHTML=sheetRows.length?sheetRows.map(r=>`<tr data-fin-row="${r.staffId}"><td><b>${escapeHtml(r.name)}</b>${ncTag(r.staffId)}</td>
+  $('sheetTable').innerHTML=sheetRows.length?sheetRows.map(r=>`<tr data-fin-row="${r.staffId}" data-ix-row="${r.clientId||''}|${r.staffId}">${InvExcl.cell(ix.start,ix.ok,{id:r.staffId,client_id:r.clientId,full_name:r.name})}<td><b>${escapeHtml(r.name)}</b>${ncTag(r.staffId)}${InvExcl.TAG}</td>
     <td class="mono">${r.days}</td><td class="mono" style="color:var(--teal)">${hm(r.bill)}</td>
     <td class="mono" style="color:var(--gold)">${hm(r.non)}</td>
     <td class="mono" style="color:var(--rose)">${hm(r.overBreak)}</td>
@@ -4589,6 +4592,7 @@ async function runSheet(){
     <td class="mono">${hm(r.actualWorking)}</td>
     </tr>`).join('')
     :`<tr><td colspan="13" class="muted">No data for that range.</td></tr>`;
+  InvExcl.wire(ix);
 }
 /* "Hours logged but nothing billable" is almost always a client setup problem, not a
    missing shift: no client assigned, or the client's shift window is typed in the CLIENT's
@@ -4613,7 +4617,7 @@ function summaryCsv(){
   const {start,end}=currentRange();
   const head=['Staff','Days worked','Billable hours','Non-billable hours','Over Break (hrs)','Personal Breaks','Personal Minutes (hrs)','Bio Breaks','Bio Minutes (hrs)','Total hours','Billable %','Actual Working Hours'];
   const lines=[[`Pay period ${start} to ${end} (Philippine time)`],[],head];
-  sheetRows.forEach(r=>{
+  sheetRows.filter(r=>!InvExcl.isOut(r.ixStart,r.clientId,r.staffId)).forEach(r=>{
     const row=[r.name,r.days,(r.bill/60).toFixed(2),(r.non/60).toFixed(2),(r.overBreak/60).toFixed(2),r.personalCount,(r.personalMinutes/60).toFixed(2),r.bioCount,(r.bioMinutes/60).toFixed(2),(r.total/60).toFixed(2),r.total?Math.round(r.bill/r.total*100)+'%':'',(r.actualWorking/60).toFixed(2)];
     lines.push(row);
   });
@@ -4628,7 +4632,7 @@ function detailBillingRule(activity){
 function detailCsv(){
   const head=['Staff','Username','Client','Shift date (PHT)','Activity','Start','End','Raw minutes','Payroll treatment'];
   const lines=[head];
-  sheetDetail.forEach(d=>lines.push([d.staff,d.username,d.client,d.date,d.activity,d.start,d.end,d.minutes,d.billing_rule]));
+  sheetDetail.filter(d=>!InvExcl.isOut(d.ixStart,d.clientId,d.staffId)).forEach(d=>lines.push([d.staff,d.username,d.client,d.date,d.activity,d.start,d.end,d.minutes,d.billing_rule]));
   return lines.map(l=>l.map(csvEscape).join(',')).join('\n');
 }
 function downloadCsv(text,name){
@@ -4957,6 +4961,102 @@ function weekdayList(startIso,endIso,activeDays){
    42P01 = Postgres "undefined_table" from a raw query. Either way, treat it as "adjustments
    feature isn't set up yet" rather than a hard failure. */
 function isMissingTableError(error){ return error&&(error.code==='42P01'||error.code==='PGRST205'); }
+/* ============================================================
+   INVOICE EXCLUSIONS (Admin Timesheets ticks) [Rendy, 2026-12-22]
+   Unticked staff are left off that client's bi-weekly invoice for that period only.
+   Billing only: read by Admin Timesheets totals/CSV, Client Invoice and SMB PH Earning
+   (VSPH side). The Contractor Ledger never reads this — excluded staff are still paid.
+   A row in invoice_exclusions = excluded; no row = included.
+   ============================================================ */
+const InvExcl=(function(){
+  const cache={};      // period_start -> Set('client|staff')
+  const inflight={};
+  let missing=false, busy=false;
+  const key=(c,s)=>c+'|'+s;
+  /* Throws on a real error so an invoice can never silently bill someone who was excluded. */
+  async function range(from,to){
+    const {data,error}=await sb.from('invoice_exclusions').select('client_id,period_start,staff_id').gte('period_start',from).lte('period_start',to);
+    if(error){ if(isMissingTableError(error)){ missing=true; return []; } throw new Error('Invoice ticks: '+error.message); }
+    missing=false; return data||[];
+  }
+  function load(start){
+    if(!inflight[start]) inflight[start]=range(start,start)
+      .then(rows=>cache[start]=new Set(rows.map(r=>key(r.client_id,r.staff_id))))
+      .finally(()=>{ delete inflight[start]; });
+    return inflight[start];
+  }
+  function isOut(start,clientId,staffId){ return !!(start&&cache[start]&&cache[start].has(key(clientId,staffId))); }
+  /* Period start for the current Timesheets view, or null when ticks do not apply (not bi-weekly). */
+  function sheetStart(){ return $('pType').value==='biweekly'?(currentRange().start||null):null; }
+  /* For the Timesheets screen: never blocks the page, returns {start,ok}. */
+  async function forSheet(start){
+    if(!start) return {start:null,ok:false};
+    try{ await load(start); return {start,ok:!missing}; }
+    catch(e){ console.warn(e.message); return {start,ok:false,error:e.message}; }
+  }
+  function cell(start,ok,s){
+    if(!start) return '';
+    if(!s.client_id) return '<td></td>';
+    return `<td><input type="checkbox" class="ix-tick" data-ix-staff="${s.id}" data-ix-client="${s.client_id}" style="width:18px;height:18px;margin:0;accent-color:var(--gold);cursor:pointer" ${isOut(start,s.client_id,s.id)?'':'checked'} ${ok?'':'disabled'} aria-label="Include ${escapeHtml(s.full_name)} on the client invoice"></td>`;
+  }
+  function paint(){
+    const st=$('sheetTable').dataset.ixStart||'', rows=[...document.querySelectorAll('#sheetTable tr[data-ix-row]')];
+    let out=0, n=0;
+    rows.forEach(tr=>{
+      const [c,s]=tr.dataset.ixRow.split('|'), off=isOut(st,c,s), box=tr.querySelector('.ix-tick');
+      if(box){ n++; if(off) out++; box.checked=!off; }
+      tr.style.opacity=off?'.5':''; tr.title=off?'Not on the client invoice for this period. Still paid on the Contractor Ledger.':'';
+      const tag=tr.querySelector('.ix-tag'); if(tag) tag.classList.toggle('hide',!off);
+    });
+    const all=$('ixAll'); if(all){ all.checked=n>0&&out===0; all.indeterminate=out>0&&out<n; }
+    const gs=$('gridBody').dataset.ixStart||''; let total=0, shown=0, gOut=0;
+    document.querySelectorAll('#gridBody tr[data-ix-row]').forEach(tr=>{
+      const [c,s]=tr.dataset.ixRow.split('|'), off=isOut(gs,c,s);
+      tr.style.opacity=off?'.5':''; const tag=tr.querySelector('.ix-tag'); if(tag) tag.classList.toggle('hide',!off);
+      if(off) gOut++; else { shown++; total+=Number(tr.dataset.hrs||0); }
+    });
+    if($('gridGrand')) $('gridGrand').textContent=total.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
+    if($('gridOut')){ $('gridOut').textContent=gOut?`${gOut} not on invoice, left out of this total`:''; $('gridOut').classList.toggle('hide',!gOut); }
+    const bar=$('ixBar'); if(bar){
+      const err=bar.dataset.err||'';
+      bar.classList.toggle('hide',!st);
+      $('ixMsg').textContent = err || (out?`${out} not on the client invoice for this period. Still paid on the Contractor Ledger.`:'Everyone is on the client invoice. Untick to leave someone off.');
+      $('ixMsg').style.color = err?'var(--rose)':out?'var(--gold)':'';
+      $('ixReset').classList.toggle('hide',!out);
+    }
+  }
+  async function save(start,items,exclude){
+    if(busy||!items.length) return; busy=true;
+    document.querySelectorAll('.ix-tick,#ixAll,#ixReset').forEach(x=>x.disabled=true);
+    try{
+      if(exclude){
+        const {error}=await sb.from('invoice_exclusions').upsert(items.map(i=>({client_id:i.c,period_start:start,staff_id:i.s})),{onConflict:'client_id,period_start,staff_id',ignoreDuplicates:true});
+        if(error) throw new Error(error.message);
+      }else{
+        for(const c of [...new Set(items.map(i=>i.c))]){
+          const {error}=await sb.from('invoice_exclusions').delete().eq('client_id',c).eq('period_start',start).in('staff_id',items.filter(i=>i.c===c).map(i=>i.s));
+          if(error) throw new Error(error.message);
+        }
+      }
+      if(inflight[start]) await inflight[start].catch(()=>{});
+      await load(start); /* read back: the screen always shows what is really saved */
+      if(items.some(i=>isOut(start,i.c,i.s)!==exclude)) throw new Error('the change was not saved.');
+    }catch(e){ alert('Could not update the invoice ticks: '+e.message); }
+    finally{ busy=false; document.querySelectorAll('.ix-tick,#ixAll,#ixReset').forEach(x=>x.disabled=false); paint(); }
+  }
+  function visible(){ return [...document.querySelectorAll('#sheetTable .ix-tick')].map(b=>({c:b.dataset.ixClient,s:b.dataset.ixStaff})); }
+  function wire(ctx){
+    $('sheetTable').dataset.ixStart=ctx.start||''; $('ixHead').classList.toggle('hide',!ctx.start);
+    $('ixBar').dataset.err=ctx.start&&!ctx.ok?(ctx.error?'Invoice ticks could not load. Press Run to try again.':'Invoice ticks are not set up yet. Run supabase/invoice_exclusions.sql in Supabase.'):'';
+    $('ixAll').disabled=!ctx.ok;
+    document.querySelectorAll('#sheetTable .ix-tick').forEach(b=>b.onchange=()=>save(ctx.start,[{c:b.dataset.ixClient,s:b.dataset.ixStaff}],!b.checked));
+    $('ixAll').onchange=()=>{ const on=$('ixAll').checked; save(ctx.start,visible().filter(i=>isOut(ctx.start,i.c,i.s)===on),!on); };
+    $('ixReset').onclick=()=>save(ctx.start,visible().filter(i=>isOut(ctx.start,i.c,i.s)),false);
+    paint();
+  }
+  const TAG='<span class="pill ix-tag hide" style="font-size:9.5px;padding:2px 7px;margin-left:6px;color:var(--gold)">Not on invoice</span>';
+  return {range,load,isOut,sheetStart,forSheet,cell,paint,wire,TAG};
+})();
 async function fetchAdjustments(startIso,endIso,staffIds){
   let q=sb.from('timesheet_adjustments').select('*').gte('work_date',startIso).lte('work_date',endIso);
   q=applyStaffFilter(q,staffIds&&staffIds.length?staffIds:null);
@@ -5008,6 +5108,7 @@ async function renderSheetGrid(){
   const head=$('gridHead'),body=$('gridBody');
   if(!head||!body)return;
   const {start,end}=currentRange();
+  const ixStart=InvExcl.sheetStart();
   if(!start||!end){head.innerHTML='';body.innerHTML='';return;}
   const fc=$('pClient').value,fs=$('pStaff').value;
   const people=sortStaffByClientTenure(staffList.filter(s=>s.active&&(!fc||s.client_id===fc)&&(!fs||s.id===fs)));
@@ -5024,6 +5125,7 @@ async function renderSheetGrid(){
   leaves.forEach(l=>activeDays.add(l.date));
   const days=weekdayList(start,end,activeDays);
   let gridGrand=0;
+  await InvExcl.forSheet(ixStart);
 
   const fmtCol=iso=>{const d=new Date(iso+'T00:00:00Z');
     return `${d.toLocaleDateString('en-US',{timeZone:'UTC',month:'short',day:'numeric'})}<br>${d.toLocaleDateString('en-US',{timeZone:'UTC',weekday:'short'}).toUpperCase()}`;};
@@ -5064,8 +5166,8 @@ async function renderSheetGrid(){
       return `<td class="num"><input type="number" class="dayval${hasAdj?' is-adj':''}" min="0" step="0.25" data-staff="${s.id}" data-date="${d}" value="${shown}"></td>`;
     }).join('');
     gridGrand+=totalHrs;
-    rowsHtml+=`<tr><td class="mono">${mmddyy(s.hire_date)}</td><td class="mono">${escapeHtml(tenureStr(s.hire_date))}</td>`
-      +`<td><b>${escapeHtml(s.full_name)}</b>${ncTag(s.id)}</td>`
+    rowsHtml+=`<tr data-ix-row="${s.client_id||''}|${s.id}" data-hrs="${totalHrs}"><td class="mono">${mmddyy(s.hire_date)}</td><td class="mono">${escapeHtml(tenureStr(s.hire_date))}</td>`
+      +`<td><b>${escapeHtml(s.full_name)}</b>${ncTag(s.id)}${InvExcl.TAG}</td>`
       +`<td class="totalcell">${totalHrs.toFixed(2)}</td>${cells}</tr>`;
   });
   body.innerHTML=rowsHtml||`<tr><td colspan="${4+days.length}" class="muted">No staff match this filter.</td></tr>`;
@@ -5075,9 +5177,11 @@ async function renderSheetGrid(){
   if(gt){
     const cLbl=fc?((clients.find(c=>c.id===fc)||{}).name||'Client'):'All clients';
     const sLbl=fs?((staffList.find(x=>x.id===fs)||{}).full_name||'1 staff'):`${gridShown} staff`;
-    gt.innerHTML=`<span class="muted" style="font-size:12px">Total hours:</span><span class="mono" style="font-size:19px;font-weight:800;color:var(--gold)">${gridGrand.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</span><span class="muted" style="font-size:11.5px;background:var(--card2);border-radius:999px;padding:2px 9px">${escapeHtml(sLbl)} · ${escapeHtml(cLbl)} · ${escapeHtml(fmtNice(start))} – ${escapeHtml(fmtNice(end))}</span>`;
+    gt.innerHTML=`<span class="muted" style="font-size:12px">Total hours:</span><span class="mono" id="gridGrand" style="font-size:19px;font-weight:800;color:var(--gold)">${gridGrand.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}</span><span class="muted" style="font-size:11.5px;background:var(--card2);border-radius:999px;padding:2px 9px">${escapeHtml(sLbl)} · ${escapeHtml(cLbl)} · ${escapeHtml(fmtNice(start))} – ${escapeHtml(fmtNice(end))}</span><span class="hide" id="gridOut" style="font-size:11.5px;color:var(--gold)"></span>`;
     gt.classList.remove('hide');
   }
+  body.dataset.ixStart=ixStart||'';
+  InvExcl.paint();
 
   body.querySelectorAll('input.dayval').forEach(inp=>{
     const baseline=inp.value;
@@ -6554,11 +6658,13 @@ async function computeLedgerRowsForPeriod(peopleSubset, start, end) {
      Display/billing only; pay fields from computeLedgerRowPure are unchanged. */
   const dayHrs = {};
   ledgerDetailRows.forEach(r => { const k = r.staffId + '|' + r.date; dayHrs[k] = (dayHrs[k] || 0) + (r.regularMin + r.otMin) / 60; });
+  const dayHrsByStaff = {}; /* {staffId:{date:hours}} — lets SMB PH Earning drop excluded invoice periods */
+  Object.keys(dayHrs).forEach(k => { const [id, d] = k.split('|'); (dayHrsByStaff[id] = dayHrsByStaff[id] || {})[d] = dayHrs[k]; });
   const roundedHrsByStaff = {};
   Object.keys(dayHrs).forEach(k => { const id = k.split('|')[0]; roundedHrsByStaff[id] = (roundedHrsByStaff[id] || 0) + Math.round(dayHrs[k] * 100) / 100; });
   return peopleSubset.map(staff => Object.assign(computeLedgerRowPure(staff, {
     clients, ledgerDetailRows, leavesByStaff, extrasByStaff, rulesByField, advanceByStaff, adjustmentsByStaff, paidByStaff, cutoffIso, phase, reimbByStaff, gaCtx,
-  }), { invoiceHrsRounded: Math.round((roundedHrsByStaff[staff.id] || 0) * 100) / 100 }));
+  }), { invoiceHrsRounded: Math.round((roundedHrsByStaff[staff.id] || 0) * 100) / 100, dayHrs: dayHrsByStaff[staff.id] || {} }));
 }
 
 /* Total hours for the SMB PH Earning tab now comes straight from the
@@ -6631,7 +6737,16 @@ function periodTotalsHtml(rows) {
    (fallback ₱60 per $1 when none is saved). Per staff on the invoice = client allowance rate
    (or the invoice's allowance override ÷ active staff on that invoice). 13th month is NOT here. */
 const EG_FX_FALLBACK = 60;
-async function egAllowanceForPeriod(relevant, start, end) {
+/* Admin Timesheets invoice ticks [Rendy, 2026-12-22]: hours worked inside a bi-weekly invoice
+   the staff member was left off are not billed, so they earn no VSPH. Staff Earning is untouched. */
+function egBilledHours(hours, dayHrs, isOutOn) {
+  let out = 0, kept = 0;
+  Object.keys(dayHrs || {}).forEach(d => { if (isOutOn(d)) out += dayHrs[d]; else kept += dayHrs[d]; });
+  if (!out) return { hours, unbilled: 0 };
+  return { hours: kept ? Math.max(0, hours - out) : 0, unbilled: out };
+}
+async function egAllowanceForPeriod(relevant, start, end, isOut) {
+  isOut = isOut || (() => false);
   const out = {};
   const firstInv = biweeklyPeriod(start), lastInv = biweeklyPeriod(end);
   const invs = [];
@@ -6653,13 +6768,13 @@ async function egAllowanceForPeriod(relevant, start, end) {
     const parts = []; let php = 0;
     if (st && st.allowance_on && staff.active) {
       invs.forEach(p => {
-        if (civEmploymentDays(staff, p.start, p.end) <= 0) return;
+        if (civEmploymentDays(staff, p.start, p.end) <= 0 || isOut(p.start, staff.client_id, staff.id)) return;
         const lo = p.start > start ? p.start : start, hi = p.end < end ? p.end : end;
         const days = civCalendarDays(lo, hi); if (days <= 0) return;
         const inv = invBy[`${staff.client_id}|${p.start}|${p.end}`];
         let perStaff = Number(st.allowance_rate || 0);
         if (inv && inv.allowance_override !== null && inv.allowance_override !== undefined) {
-          const cnt = roster.filter(x => x.client_id === staff.client_id && x.active && civEmploymentDays(x, p.start, p.end) > 0).length || 1;
+          const cnt = roster.filter(x => x.client_id === staff.client_id && x.active && civEmploymentDays(x, p.start, p.end) > 0 && !isOut(p.start, x.client_id, x.id)).length || 1;
           perStaff = Number(inv.allowance_override) / cnt;
         }
         const cutoff = nextCutoffOnOrAfter(p.end), saved = fxBy[cutoff];
@@ -6712,7 +6827,8 @@ function renderEarningRows(rows) {
     }
     const f = r.row;
     const usdCell = f.rateMissing ? '<span title="No USD rate configured — safe because hours are 0">\u2014</span>' : f.usdRate.toFixed(2);
-    return `<tr><td class="sticky-col"><b>${escapeHtml(r.name)}</b></td><td class="muted">${escapeHtml(r.client)}</td>
+    const exTag = r.unbilled ? ` <span class="pill" style="font-size:9.5px;padding:2px 7px;color:var(--gold)" title="Worked ${r.worked.toFixed(2)} hrs. ${r.unbilled.toFixed(2)} hrs are not on the client invoice (unticked on Admin Timesheets), so they earn no VSPH. Staff Earning is unchanged.">${r.unbilled.toFixed(2)} hrs not billed</span>` : '';
+    return `<tr><td class="sticky-col"><b>${escapeHtml(r.name)}</b>${exTag}</td><td class="muted">${escapeHtml(r.client)}</td>
       <td class="num mono">${f.hours.toFixed(2)}</td><td class="num mono">${usdCell}</td>
       <td class="num mono">${f.payable.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
       <td class="num mono">${(Number.isFinite(f.hourlyVsph) ? f.hourlyVsph : f.vsph).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
@@ -6785,14 +6901,20 @@ async function runEarningPreview() {
     const payableRows = await computeLedgerRowsForPeriod(relevant, start, end);
     if (myGen !== egGen) return;
     window.egLedgerRowsCache = { key: `${start}|${end}`, rows: payableRows };
-    const allowanceByStaff = await egAllowanceForPeriod(relevant, start, end);
+    const exRows = await InvExcl.range(biweeklyPeriod(start).start, biweeklyPeriod(end).start);
     if (myGen !== egGen) return;
-    const payableByStaff = {}; const hoursByStaff = {};
+    const exSet = new Set(exRows.map(x => `${x.period_start}|${x.client_id}|${x.staff_id}`));
+    const isOut = (ps, c, s) => exSet.has(`${ps}|${c}|${s}`);
+    const allowanceByStaff = await egAllowanceForPeriod(relevant, start, end, isOut);
+    if (myGen !== egGen) return;
+    const payableByStaff = {}; const hoursByStaff = {}; const dayHrsBy = {};
     /* Staff Earning = Ledger Net Amount Payable + Adjustments Subtotal (Fee Advance +
        Adjustments), i.e. the true earning before deductions [Rendy, 2026-10-08]. */
-    payableRows.forEach(r => { payableByStaff[r.staffId] = (Number.isFinite(r.total) && Number.isFinite(r.deductionSubtotal)) ? r.total + r.deductionSubtotal : null; hoursByStaff[r.staffId] = (r.regularHrs || 0) + (r.otHrs || 0); });
+    payableRows.forEach(r => { payableByStaff[r.staffId] = (Number.isFinite(r.total) && Number.isFinite(r.deductionSubtotal)) ? r.total + r.deductionSubtotal : null; hoursByStaff[r.staffId] = (r.regularHrs || 0) + (r.otHrs || 0); dayHrsBy[r.staffId] = r.dayHrs; });
     egRows = relevant.map(staff => {
-      const hours = hoursByStaff[staff.id];
+      const worked = hoursByStaff[staff.id];
+      const billed = egBilledHours(worked, dayHrsBy[staff.id], d => isOut(biweeklyPeriod(d).start, staff.client_id, staff.id));
+      const hours = billed.hours;
       const usdRate = Number(staff.usd_hourly_rate || 0);
       const payable = payableByStaff[staff.id];
       const fin = EarningsLoader.computeEarningsRow({ hours, usdRate, fx, payable });
@@ -6802,7 +6924,7 @@ async function runEarningPreview() {
         fin.vsph = fin.hourlyVsph + al.php; fin.roi = fin.vsph - fin.payable;
         fin.margin = fin.vsph === 0 ? null : (fin.roi / fin.vsph) * 100;
       }
-      return { staffId: staff.id, hireDate: staff.hire_date, name: staff.full_name, client: (clients.find(c => c.id === staff.client_id) || {}).name || '\u2014', row: fin };
+      return { staffId: staff.id, hireDate: staff.hire_date, name: staff.full_name, client: (clients.find(c => c.id === staff.client_id) || {}).name || '\u2014', row: fin, unbilled: billed.unbilled, worked };
     });
     renderEarningRows(egRows);
     const anyMissing = egRows.some(r => r.row.missing);
@@ -7013,12 +7135,12 @@ function phReportedOnDays(o){
   return out;
 }
 /* Catch-up counts for an invoice that starts on invStart: {clientId:[{date,count}]} (one fetch). */
-async function phCatchupCounts(invStart,clientIds){
+async function phCatchupCounts(invStart,clientIds,skip){ /* skip = Set of staff ids left off this invoice */
   const res={}; const cu=PH_HOLIDAY_CATCHUP.filter(c=>c.onInvoiceStart===invStart);
   if(!cu.length) return res;
   for(const c of cu){
     const dates=phHolidaysIn(c.from,c.to); if(!dates.length) continue;
-    const people=(staffList||[]).filter(s=>clientIds.includes(s.client_id)&&civEmploymentDays(s,c.from,c.to)>0);
+    const people=(staffList||[]).filter(s=>clientIds.includes(s.client_id)&&!(skip&&skip.has(s.id))&&civEmploymentDays(s,c.from,c.to)>0);
     if(!people.length) continue;
     const ids=people.map(s=>s.id), lo=dates[0], hi=dates[dates.length-1];
     const [ents,shifts,adj,leaves]=await Promise.all([fetchEntriesRange(lo,hi,ids),fetchShiftsRange(lo,hi,ids),fetchAdjustments(lo,hi,ids),fetchLeaveDays(lo,hi,ids)]);
@@ -7078,6 +7200,19 @@ function civSelected(){
   return {clientId,start,end};
 }
 
+/* On-screen note only (never on the PDF). Typed-in amounts are fixed totals, so they do not drop by themselves. */
+function civLeftOffNote(leftOff,settings,inv,ptoBilled){
+  if(!leftOff.length) return '';
+  const has=v=>v!==null&&v!==undefined, typed=[];
+  if(inv){
+    if(settings.allowance_on&&has(inv.allowance_override)) typed.push('Allowance');
+    if(has(inv.holiday_staff_count)) typed.push('PH Holiday staff count');
+    if(settings.thirteenth_month_on&&!has(inv.thirteenth_month_per_staff_override)&&has(inv.thirteenth_month_override)) typed.push('13th month total');
+    if(!ptoBilled&&Number(inv.paid_leaves_amount||0)>0) typed.push('Paid Leaves');
+  }
+  return `<b style="color:var(--gold)">${leftOff.length} staff left off this invoice:</b> ${leftOff.map(s=>escapeHtml(s.full_name)).join(', ')}. Still paid on the Contractor Ledger. Change this on Admin Timesheets. This note is not on the PDF.`
+    +(typed.length?`<br><b style="color:var(--rose)">Please check:</b> ${typed.join(', ')} ${typed.length>1?'were':'was'} typed in by hand and did not change automatically.`:'');
+}
 async function runClientInvoice(){
   const myGen = ++civGen;
   const {clientId,start,end} = civSelected();
@@ -7103,7 +7238,12 @@ async function runClientInvoice(){
     civInvoiceRow = await fetchClientInvoiceRow(clientId,start,end);
     if(myGen!==civGen) return;
 
-    const allPeople = (staffList||[]).filter(s=>s.client_id===clientId && civEmploymentDays(s,start,end)>0);
+    /* Unticked on Admin Timesheets = off this invoice entirely: hours, staff count, allowance,
+       13th month, PH Holiday, grid and PDF [Rendy, 2026-12-22]. A failed read stops the invoice. */
+    const exIds = new Set((await InvExcl.range(start,start)).filter(x=>x.client_id===clientId).map(x=>x.staff_id));
+    if(myGen!==civGen) return;
+    const onClient = (staffList||[]).filter(s=>s.client_id===clientId && civEmploymentDays(s,start,end)>0);
+    const allPeople = onClient.filter(s=>!exIds.has(s.id)), leftOff = onClient.filter(s=>exIds.has(s.id));
     /* Billed hours = the exact "Total hrs" shown in the daily grid below (each day
        rounded to 2 decimals, admin adjustments included), so Hours x Rate on the
        invoice always matches what the grid shows [Rendy DM, 2026-10-13]. */
@@ -7143,7 +7283,7 @@ async function runClientInvoice(){
       phLines = phHolidaysIn(start,end).map(d=>({date:d,count:civGridHolidayCounts[d]||0}));
       const autoCount = phLines.reduce((a,l)=>a+l.count,0);
       holidayCount = holidayOverride!==null ? holidayOverride : autoCount;
-      catchLines = ((await phCatchupCounts(start,[clientId]))[clientId])||[];
+      catchLines = ((await phCatchupCounts(start,[clientId],exIds))[clientId])||[];
       if(myGen!==civGen) return;
       const catchCount = catchLines.reduce((a,l)=>a+l.count,0);
       holidayTotal = phR2((phLines.length?holidayCount:0)*holidayRate + catchCount*holidayRate);
@@ -7196,7 +7336,7 @@ async function runClientInvoice(){
     $('civTotal').textContent = civMoney(total);
     $('civTitle').textContent = `${client?client.name:'\u2014'} \u2014 Invoice #${invNum}`;
     $('civSub').textContent = `Pay period: ${fmtNice(start)} \u2013 ${fmtNice(end)}`;
-    $('civStatus').textContent = '';
+    $('civStatus').innerHTML = civLeftOffNote(leftOff,settings,civInvoiceRow,ptoBilled);
     $('civBody').classList.remove('hide');
 
     // wire the editable/persisted inputs
@@ -7573,8 +7713,11 @@ async function runClientTimesheet(){
     /* Payroll # = Beltline's invoice # for this same bi-weekly period [Rendy, 2026-12-08] */
     { const belt=clients.find(c=>/beltline/i.test(c.name||'')); const bi=belt&&invRows[belt.id];
       ctsModel.payrollNo=(bi&&bi.invoice_number!=null)?bi.invoice_number:null; }
+    let ctsLeftOff=0; try{ ctsLeftOff=(await InvExcl.range(start,start)).filter(x=>people.some(s=>s.id===x.staff_id&&s.client_id===x.client_id)).length; }catch(e){ console.warn(e.message); }
+    if(my!==ctsGen) return;
     renderClientTimesheet();
     $('ctsStatus').innerHTML=(tableMissing?'<b style="color:var(--rose)">Expenses table not set up yet</b> \u2014 run the client_timesheet_expenses SQL in Supabase to save expenses &amp; notes. ':'')
+      +(ctsLeftOff?`<b style="color:var(--gold)">${ctsLeftOff} staff left off a client invoice this period</b> \u2014 still counted on this sheet. `:'')
       +(ctsModel.missingRates?`<b style="color:var(--rose)">${ctsModel.missingRates} staff missing a USD or SMB Rate</b> (red cells) \u2014 fix under Staff &amp; Clients.`:'');
     $('ctsBody').style.display='flex'; $('ctsXlsxBtn').disabled=false;
   }catch(e){ if(my!==ctsGen) return; $('ctsStatus').innerHTML=`<b style="color:var(--rose)">Could not load.</b> ${escapeHtml(e.message||String(e))}`; }
