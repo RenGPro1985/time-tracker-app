@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-07-b49">
+<meta name="smb-build" content="2026-12-23-b50">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -3417,6 +3417,9 @@ $('notifMarkAll').onclick=async e=>{
 };
 document.addEventListener('click',e=>{ if(!$('notifPanel').contains(e.target)&&e.target!==$('notifBell')) $('notifPanel').classList.add('hide'); });
 
+/* Time Tracker's two real columns [left, right]. Cards added by script must use this, never
+   "first child that isn't banner X": every new banner above the columns broke that (2026-12-23). */
+function punchCols(){ return [...document.querySelectorAll('#v-punch > .grid')]; }
 const PAGES={
   'v-punch' :['🕒 Time Tracker','Time Tracker','Your shift, activities and totals'],
   'v-status':['📡 Live Status','Live Status','Who is on shift right now'],
@@ -9723,7 +9726,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
   }
   function setupMiniLayout(){
     const sec=$('v-punch'); if(!sec||$('bbMini')) return;
-    const cols=[...sec.children].filter(c=>c.id!=='docTodoBanner'&&c.id!=='yebStrip'); const L=cols[0], R=cols[1]; const brk=$('breaks')?.closest('.card');
+    const [L,R]=punchCols(); const brk=$('breaks')?.closest('.card');
     if(!L||!R) return;
     if(brk) L.appendChild(brk);
     const box=document.createElement('div'); box.className='card bbm hide'; box.id='bbMini'; R.insertBefore(box,R.firstChild);
@@ -12949,7 +12952,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
   }
   function paintMine(){
     const sec=$('v-punch'); if(!sec)return;
-    const R=[...sec.children].filter(c=>c.id!=='docTodoBanner'&&c.id!=='yebStrip')[1]; if(!R)return;
+    const R=punchCols()[1]; if(!R)return;
     let card=$('rtMyCard'), chips=$('rtChips');
     const w=mine.weeks[0];
     if(!w){card?.remove();chips?.remove();return;}
@@ -13209,7 +13212,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
   function host(){
     let el=$('tsaCard'); if(el) return el;
     const sec=$('v-punch'); if(!sec) return null;
-    const L=[...sec.children].filter(c=>c.id!=='docTodoBanner'&&c.id!=='yebStrip')[0]; if(!L) return null;
+    const L=punchCols()[0]; if(!L) return null;
     el=document.createElement('div'); el.id='tsaCard'; el.className='card tsa-card hide';
     L.insertBefore(el,L.firstChild); return el;
   }
@@ -14550,7 +14553,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
   }
   function paint(s){
     const sec=document.getElementById('v-punch'); if(!sec||!s)return;
-    const R=[...sec.children].filter(c=>c.id!=='docTodoBanner'&&c.id!=='yebStrip')[1]; if(!R)return;
+    const R=punchCols()[1]; if(!R)return;
     let card=document.getElementById('rcMyCard');
     if(!card){card=document.createElement('div');card.className='card rc-card';card.id='rcMyCard';}
     const rt=document.getElementById('rtMyCard');
@@ -14770,7 +14773,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     if(error){document.getElementById('gaMyCard')?.remove();return;}   // SQL not run yet → stay hidden
     mine=data||[]; paint(); loadWallet();
   }
-  function rightCol(){const sec=document.getElementById('v-punch'); if(!sec)return null; return [...sec.children].filter(c=>c.id!=='docTodoBanner'&&c.id!=='yebStrip')[1]||null;}
+  function rightCol(){const sec=document.getElementById('v-punch'); if(!sec)return null; return punchCols()[1]||null;}
   /* Right column order (Sir Rendy 2026-11-18, b36): 📌 Bulletin Board → 🏆 Incentive → My Ratings → My Tokens → the rest
      (announcements matter most, so they sit at the very top) */
   const ORDER=['bbMini','gaMyCard','rtMyCard','rcMyCard'];  /* b36: 📌 on top */
