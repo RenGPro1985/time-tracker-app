@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-23-b54">
+<meta name="smb-build" content="2026-12-23-b55">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -7608,7 +7608,7 @@ async function saveInvoiceSettingsForm(){
    Daily Rate (USD) = PH rate x 8. Hours per day follow the Client Invoice grid rules:
    PCH = 8 billed hrs for every client; PTO = 8 billed hrs for Beltline/BugBusters/H2H only;
    G Squared / SMB SC PTO = 0 hrs (paid by SMB -> Paid Leaves expense). PA/OUT = 0 hrs.
-   DBG = VS gross - PH gross; Actual Net = DBG - expenses; Bonus = 20% of DBG.
+   DBG = VS gross - PH gross; Actual Net = DBG - expenses; Bonus = 20% of Actual Net (was 20% of DBG until 2026-12-23) [Rendy].
    Expenses + notes saved per period in client_timesheet_expenses (null = use auto value). */
 var ctsModel=null, ctsGen=0;
 const CTS_BONUS_RATE=0.20, CTS_13TH_DEFAULT=31.50;
@@ -7697,7 +7697,8 @@ function ctsBuildModel(o){
 function ctsTotals(m){
   const expTotal=ctsR2(CTS_EXP_FIELDS.reduce((a,[k])=>a+Number(m.exp[k].value||0),0));
   const dbg=ctsR2(m.gVs-m.gPh);
-  return {expTotal,dbg,net:ctsR2(dbg-expTotal),bonus:ctsR2(dbg*CTS_BONUS_RATE)};
+  const net=ctsR2(dbg-expTotal);
+  return {expTotal,dbg,net,bonus:ctsR2(net*CTS_BONUS_RATE)};
 }
 
 async function runClientTimesheet(){
@@ -7853,7 +7854,7 @@ async function downloadClientTimesheetXlsx(){
     kv(6,'Diff. bet. Gross (DBG)',`${YL}5-${YL}4`,usd,null,t.dbg);
     kv(7,'Total Expenses',`${YL}15`,usd,null,t.expTotal);
     kv(8,'Actual Net',`${YL}6-${YL}7`,usd,null,t.net);
-    kv(9,'20% Bonus from DBG',`ROUND(${YL}6*${CTS_BONUS_RATE},2)`,usd,'00F0FF',t.bonus);
+    kv(9,'20% Bonus from DBG',`ROUND(${YL}8*${CTS_BONUS_RATE},2)`,usd,'00F0FF',t.bonus);
     kv(11,'Allowances',m.exp.allowances.value); kv(12,'13th month',m.exp.thirteenth_month.value); kv(13,'Holiday',m.exp.holiday.value);
     if(m.exp.paid_leaves.manual==null&&plRows.length) kv(14,'Paid Leaves',plRows.map(q=>`COUNTIF(${FD}${q}:${LD}${q},"PTO")*E${q}`).join('+'),usd,null,m.exp.paid_leaves.value);
     else kv(14,'Paid Leaves',m.exp.paid_leaves.value);
