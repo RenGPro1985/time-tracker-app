@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-23-b55">
+<meta name="smb-build" content="2026-12-23-b56">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -7609,6 +7609,8 @@ async function saveInvoiceSettingsForm(){
    PCH = 8 billed hrs for every client; PTO = 8 billed hrs for Beltline/BugBusters/H2H only;
    G Squared / SMB SC PTO = 0 hrs (paid by SMB -> Paid Leaves expense). PA/OUT = 0 hrs.
    DBG = VS gross - PH gross; Actual Net = DBG - expenses; Bonus = 20% of Actual Net (was 20% of DBG until 2026-12-23) [Rendy].
+   Staff unticked on Admin Timesheets are off this sheet too: row, hours, wages, allowance, holiday,
+   13th month, paid leaves. Contractor Ledger still pays them [Rendy, 2026-12-23].
    Expenses + notes saved per period in client_timesheet_expenses (null = use auto value). */
 var ctsModel=null, ctsGen=0;
 const CTS_BONUS_RATE=0.20, CTS_13TH_DEFAULT=31.50;
@@ -7633,6 +7635,11 @@ function openClientTimesheet(){
   runClientTimesheet();
 }
 
+/* The 13th month here is the SMB SC staff share. It drops to 0 only when SMB SC staff were unticked and none are left on the sheet. */
+function cts13thAuto(leftOff,groups){
+  const sc=(leftOff||[]).filter(s=>/^SMB SC\b/i.test((clients.find(c=>c.id===s.client_id)||{}).name||''));
+  return sc.length&&!sc.some(s=>groups.some(g=>g.clientId===s.client_id))?0:CTS_13TH_DEFAULT;
+}
 /* Pure: builds the sheet model. Exposed for tests. */
 function ctsBuildModel(o){
   const {start,ents,sdm,ssm,adjMap,leaveMap,days,invSettings,invRows,saved,end}=o;
@@ -7689,7 +7696,7 @@ function ctsBuildModel(o){
     groups.push({clientId:cid, clientName:client.name||'', billsPto, rows, subPh:ctsR2(sPh), subVs:ctsR2(sVs)});
     gPh+=sPh; gVs+=sVs;
   });
-  const auto={allowances:ctsR2(allowAuto), thirteenth_month:CTS_13TH_DEFAULT, holiday:ctsR2(holAuto), paid_leaves:ctsR2(paidLeavesAuto)};
+  const auto={allowances:ctsR2(allowAuto), thirteenth_month:cts13thAuto(o.leftOff,groups), holiday:ctsR2(holAuto), paid_leaves:ctsR2(paidLeavesAuto)};
   const sv=saved||{};
   const exp={}; CTS_EXP_FIELDS.forEach(([k])=>{ exp[k]={auto:auto[k], manual:sv[k]!=null?Number(sv[k]):null}; exp[k].value=exp[k].manual!=null?exp[k].manual:exp[k].auto; });
   return {start,end,days,groups,totHrs:ctsR2(totHrs),gPh:ctsR2(gPh),gVs:ctsR2(gVs),exp,notes:o.notes,missingRates};
@@ -7708,7 +7715,11 @@ async function runClientTimesheet(){
   if(!start||!end){ $('ctsStatus').textContent='Pick a period.'; return; }
   $('ctsStatus').textContent='Loading\u2026';
   try{
-    const people=(staffList||[]).filter(s=>s.client_id && clients.some(c=>c.id===s.client_id) && civEmploymentDays(s,start,end)>0);
+    /* A failed ticks read stops the sheet, same as the Client Invoice. */
+    const exSet=new Set((await InvExcl.range(start,start)).map(x=>x.client_id+'|'+x.staff_id));
+    if(my!==ctsGen) return;
+    const onSheet=(staffList||[]).filter(s=>s.client_id && clients.some(c=>c.id===s.client_id) && civEmploymentDays(s,start,end)>0);
+    const people=onSheet.filter(s=>!exSet.has(s.client_id+'|'+s.id)), leftOff=onSheet.filter(s=>exSet.has(s.client_id+'|'+s.id));
     const ids=people.map(s=>s.id);
     const [ents,shifts,adj,leaves]=await Promise.all([fetchEntriesRange(start,end,ids),fetchShiftsRange(start,end,ids),fetchAdjustments(start,end,ids),fetchLeaveDays(start,end,ids)]);
     if(my!==ctsGen) return;
@@ -7728,18 +7739,19 @@ async function runClientTimesheet(){
       notes=data&&data[0]?data[0].notes:null; }
     if(notes==null) notes=CTS_DEFAULT_NOTES;
     if(my!==ctsGen) return;
-    const phCatchup = start>=PH_HOLIDAY_AUTO_FROM ? await phCatchupCounts(start,[...new Set(people.map(s=>s.client_id))]) : {};
+    const phCatchup = start>=PH_HOLIDAY_AUTO_FROM ? await phCatchupCounts(start,[...new Set(people.map(s=>s.client_id))],new Set(leftOff.map(s=>s.id))) : {};
     if(my!==ctsGen) return;
-    ctsModel=ctsBuildModel({start,end,people,ents,sdm,ssm,adjMap,leaveMap,days,invSettings,invRows,saved,notes,phCatchup});
+    ctsModel=ctsBuildModel({start,end,people,ents,sdm,ssm,adjMap,leaveMap,days,invSettings,invRows,saved,notes,phCatchup,leftOff});
     ctsModel.tableMissing=tableMissing;
     /* Payroll # = Beltline's invoice # for this same bi-weekly period [Rendy, 2026-12-08] */
     { const belt=clients.find(c=>/beltline/i.test(c.name||'')); const bi=belt&&invRows[belt.id];
       ctsModel.payrollNo=(bi&&bi.invoice_number!=null)?bi.invoice_number:null; }
-    let ctsLeftOff=0; try{ ctsLeftOff=(await InvExcl.range(start,start)).filter(x=>people.some(s=>s.id===x.staff_id&&s.client_id===x.client_id)).length; }catch(e){ console.warn(e.message); }
-    if(my!==ctsGen) return;
+    const typed=leftOff.length?CTS_EXP_FIELDS.filter(([k])=>ctsModel.exp[k].manual!=null).map(f=>f[1]):[];
+    if(leftOff.some(s=>{const i=invRows[s.client_id];return i&&(i.allowance_override!=null||i.holiday_staff_count!=null);})) typed.push('Allowance / Holiday override on the Client Invoice');
     renderClientTimesheet();
     $('ctsStatus').innerHTML=(tableMissing?'<b style="color:var(--rose)">Expenses table not set up yet</b> \u2014 run the client_timesheet_expenses SQL in Supabase to save expenses &amp; notes. ':'')
-      +(ctsLeftOff?`<b style="color:var(--gold)">${ctsLeftOff} staff left off a client invoice this period</b> \u2014 still counted on this sheet. `:'')
+      +(leftOff.length?`<b style="color:var(--gold)">${leftOff.length} staff left off (unticked on Admin Timesheets):</b> ${leftOff.map(s=>escapeHtml(s.full_name)).join(', ')}. Still paid on the Contractor Ledger. `:'')
+      +(typed.length?`<b style="color:var(--rose)">Please check:</b> ${typed.join(', ')} typed in by hand, not changed automatically. `:'')
       +(ctsModel.missingRates?`<b style="color:var(--rose)">${ctsModel.missingRates} staff missing a USD or SMB Rate</b> (red cells) \u2014 fix under Staff &amp; Clients.`:'');
     $('ctsBody').style.display='flex'; $('ctsXlsxBtn').disabled=false;
   }catch(e){ if(my!==ctsGen) return; $('ctsStatus').innerHTML=`<b style="color:var(--rose)">Could not load.</b> ${escapeHtml(e.message||String(e))}`; }
@@ -7896,11 +7908,13 @@ const C13=(function(){
     byStaff={};
     const yStart=`${year}-01-01`, yEnd=`${year}-12-31`, today=phDate(new Date());
     /* pre = data saved at the last refresh (YTD static snapshot) -> no download */
-    const [setRes,invRes,fxRes]=pre?[{data:pre.set||[]},{data:pre.inv||[]},{data:pre.fx||[]}]:await Promise.all([
+    const [setRes,invRes,fxRes,exRows]=pre?[{data:pre.set||[]},{data:pre.inv||[]},{data:pre.fx||[]},pre.ex||[]]:await Promise.all([
       sb.from('client_invoice_settings').select('*'),
       sb.from('client_invoices').select('*').gte('period_end',yStart).lte('period_end',yEnd),
-      sb.from('fx_rates').select('*')
+      sb.from('fx_rates').select('*'),
+      InvExcl.range(addDays(yStart,-14),yEnd) /* unticked on Admin Timesheets = 13th month not billed [Rendy, 2026-12-23] */
     ]);
+    const exOut=new Set(exRows.map(x=>`${x.client_id}|${x.period_start}|${x.staff_id}`));
     if(setRes.error&&!isMissingTableError(setRes.error)) throw new Error('client_invoice_settings: '+setRes.error.message);
     if(invRes.error&&!isMissingTableError(invRes.error)) throw new Error('client_invoices: '+invRes.error.message);
     if(fxRes.error) throw new Error('fx_rates: '+fxRes.error.message);
@@ -7930,13 +7944,14 @@ const C13=(function(){
       });
       invPeriods.forEach(p=>{
         const empDays=civEmploymentDays(s,p.start,p.end); if(empDays<=0) return;
+        if(exOut.has(`${s.client_id}|${p.start}|${s.id}`)) return;
         const inv=invBy[`${s.client_id}|${p.start}|${p.end}`];
         const perOv=inv&&inv.thirteenth_month_per_staff_override!==null&&inv.thirteenth_month_per_staff_override!==undefined;
         const legacy=!perOv&&inv&&inv.thirteenth_month_override!==null&&inv.thirteenth_month_override!==undefined;
         const per=perOv?Number(inv.thirteenth_month_per_staff_override):base;
         let amtUsd,type;
         if(legacy){
-          const cnt=(staffList||[]).filter(x=>x.client_id===s.client_id&&civEmploymentDays(x,p.start,p.end)>0).length||1;
+          const cnt=(staffList||[]).filter(x=>x.client_id===s.client_id&&!exOut.has(`${x.client_id}|${p.start}|${x.id}`)&&civEmploymentDays(x,p.start,p.end)>0).length||1;
           amtUsd=r2(Number(inv.thirteenth_month_override)/cnt); type=`Invoice total override ÷ ${cnt} staff`;
         }else if(empDays>=civCalendarDays(p.start,p.end)){ amtUsd=r2(per); type='Full'; }
         else{
@@ -7950,7 +7965,7 @@ const C13=(function(){
       });
       res.total=r2(res.lines.reduce((a,l)=>a+l.php,0));
     });
-    return {set:setRes.data||[],inv:invRes.data||[],fx:fxRes.data||[]};
+    return {set:setRes.data||[],inv:invRes.data||[],fx:fxRes.data||[],ex:exRows};
   }
   function ytdLikeIso(v){return /^\d{4}-\d{2}-\d{2}$/.test(String(v||''));}
   function cellHtml(r){
