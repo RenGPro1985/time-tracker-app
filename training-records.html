@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Bayani Shield training records</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0B0D12;--card:#151824;--card2:#1D2130;--gold:#E3A63E;--teal:#3FBFAE;--rose:#E2685F;--slate:#6B7183;--ink:#F3F1E9;--muted:#A3A8B6;--line:rgba(255,255,255,.07)}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif}
+.mono{font-family:'IBM Plex Mono',monospace}h1{font:700 26px/1.2 'Space Grotesk',sans-serif;margin:0}.hide{display:none!important}
+main{max-width:1240px;margin:0 auto;padding:24px 20px 48px}
+.btn{cursor:pointer;border:0;border-radius:11px;min-height:44px;padding:10px 18px;font:600 14px Inter,sans-serif}.btn-gold{background:var(--gold);color:#151515}.btn-ghost{background:var(--card2);color:var(--ink);box-shadow:inset 0 0 0 1px #4A5166}
+.btn:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}.btn[disabled]{opacity:.6;cursor:wait}
+input,select{background:var(--card2);border:1px solid #4A5166;color:var(--ink);border-radius:10px;padding:10px 12px;font:16px Inter,sans-serif;width:100%}
+#login{max-width:400px;margin:9vh auto 0;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px}
+#login label{display:block;font-weight:600;font-size:14px;margin:16px 0 6px}#err{color:#F5AFA9;margin:12px 0 0;min-height:1.5em}
+.head{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:flex-end;margin-bottom:16px}.muted{color:var(--muted)}
+.foot{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}
+</style>
+</head>
+<body>
+<main>
+  <form id="login">
+    <h1>Training records</h1>
+    <p class="muted" style="margin:6px 0 0">Bayani Shield, SMB Virtual Staffing. View-only access.</p>
+    <label for="em">Email</label><input id="em" type="email" autocomplete="username" required>
+    <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
+    <p id="err" role="alert"></p>
+    <button class="btn btn-gold" id="goBtn" style="width:100%">Sign in</button>
+  </form>
+  <section id="page" class="hide">
+    <div class="head"><div><p class="muted" style="margin:0" id="who"></p><h1>Bayani Shield training records</h1></div>
+      <button class="btn btn-ghost" id="outBtn" type="button">Sign out</button></div>
+    <div id="notLive" class="hide" style="background:#33291A;color:#F0C878;border-radius:12px;padding:12px 16px;margin-bottom:12px">Training is not open to staff yet, so these records are empty for now.</div>
+    <div id="rep"></div>
+    <div class="foot muted"><span id="when"></span><button class="btn btn-ghost" id="refBtn" type="button">Refresh</button></div>
+  </section>
+</main>
+<script src="training-content.js?v=2027a"></script>
+<script src="training-report.js?v=2027a"></script>
+<script>
+/* View-only page. It can call one database function (training_view) and nothing else.
+   The email and password stay in this tab's memory only, so closing the tab signs you out. */
+const URL_='https://pmgpdldkntsjopfzigeu.supabase.co', KEY_='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBtZ3BkbGRrbnRzam9wZnppZ2V1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgwNzg2MzEsImV4cCI6MjEwMzY1NDYzMX0.HNIDJ6Y6LFl-pYfrESO5EdMHR2bAse9rOD-v59eM49M';
+const $=id=>document.getElementById(id); let cred=null, ui=null;
+async function load(){
+  const r=await fetch(URL_+'/rest/v1/rpc/training_view',{method:'POST',headers:{apikey:KEY_,'Content-Type':'application/json'},body:JSON.stringify({p_email:cred.e,p_password:cred.p})});
+  const j=await r.json().catch(()=>null);
+  if(!r.ok||!j) throw new Error('The records could not be loaded. Please try again.');
+  if(j.error) throw Object.assign(new Error(j.error),{auth:true});
+  ui=ui||ShieldReport.defaults(j);
+  $('who').textContent='Signed in as '+j.viewer+', view only'; $('notLive').classList.toggle('hide',j.live);
+  $('when').textContent='Last refreshed '+new Date(j.at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})+'. Scores and dates only. Quiz answers are not shown.';
+  ShieldReport.render($('rep'),j,ui);
+  $('login').classList.add('hide'); $('page').classList.remove('hide');
+}
+function out(msg){ cred=null; ui=null; $('rep').innerHTML=''; $('pw').value=''; $('page').classList.add('hide'); $('login').classList.remove('hide'); $('err').textContent=msg||''; }
+$('login').onsubmit=async e=>{ e.preventDefault(); const b=$('goBtn'); b.disabled=true; $('err').textContent=''; cred={e:$('em').value.trim(),p:$('pw').value.trim()};
+  try{ await load(); $('pw').value=''; }catch(x){ out(x.message); } b.disabled=false; };
+$('refBtn').onclick=async()=>{ const b=$('refBtn'); b.disabled=true; try{ await load(); }catch(x){ if(x.auth) out(x.message); else $('when').textContent=x.message; } b.disabled=false; };
+$('outBtn').onclick=()=>out('');
+</script>
+</body>
+</html>
