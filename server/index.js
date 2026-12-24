@@ -23,6 +23,7 @@ import { registerPmEval } from './pmeval.js';
 import { registerDriveBackup } from './drivebackup.js';
 import { registerCoe } from './coe.js';
 import { registerClientHolidays } from './clientholidays.js';
+import { registerTraining } from './training.js';
 
 const {
   SUPABASE_URL,
@@ -1703,6 +1704,8 @@ registerCoe({ app, admin, requireAdmin, requireActiveUser, sendDmOnce, dmBlocks,
 registerClientHolidays({ app, admin, requireAdmin });
 // ---------- Google Drive backup of portal files → server/drivebackup.js ----------
 var driveBackup = registerDriveBackup({ app, admin, requireAdmin });
+// ---------- Bayani Shield training: Slack DM reminders + monthly records copy to Drive → server/training.js ----------
+registerTraining({ app, admin, requireAdmin, sendDmOnce, dmBlocks, PORTAL_URL, driveBackup });
 
 // ---------- Birthdays / Workiversaries (+500 SMB tokens) + auto-hide terminated staff → server/celebrations.js ----------
 var celebrations = registerCelebrations({ app, admin, requireAdmin, sendSlackOnce, safeSlack, slackUserIdFor, SLACK_BOT_TOKEN, SLACK_GENERAL_WEBHOOK_URL });

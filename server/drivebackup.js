@@ -162,5 +162,8 @@ export function registerDriveBackup({ app, admin, requireAdmin }) {
     setInterval(() => backupMissing('sweep').catch(() => {}), 6 * 60 * 60 * 1000);
   }
 
-  return { backupSoon, backupMissing, enabled };
+  // Save one generated file (e.g. the monthly training records CSV).
+  const saveBuffer = ({ key, name, folder, mimeType, buf }) => gas({ action: 'save', key, name: clean(name), folder, mimeType, data: buf.toString('base64') });
+
+  return { backupSoon, backupMissing, enabled, saveBuffer };
 }
