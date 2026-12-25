@@ -1340,6 +1340,10 @@ function correctionDm(c){
   if(c.admin_note) lines.push(`*${ok?'Note':'Reason'}:* ${safeSlack(c.admin_note,800)}`);
   return {text:`Time log correction${day} ${ok?'applied':'not applied'}`, blocks:dmBlocks(lines,`Check your hours in the <${PORTAL_URL}|SMB Portal>`)};
 }
+function correctionAskDm(c){
+  const day = c.target_date ? ` for ${dmNiceDate(String(c.target_date).slice(0,10))}` : '';
+  return {text:`Question about your time log correction${day}`, blocks:dmBlocks([`❓ *Sir Rendy has a question about your time log correction${day}*`,safeSlack(String(c.admin_note).replace(/^❓\s*/u,''),800)],`Answer it in the <${PORTAL_URL}|SMB Portal> → Time Tracker → Request a correction`)};
+}
 function paidDm(p){
   const cutoff = String(p.cutoff_date).slice(0,10), amt = p.snapshot && p.snapshot.net_amount_payable;
   const lines = ['✅ *Your Contractor Fee has been sent*',`Cutoff: *${dmCutoffLabel(cutoff)}*`];
@@ -1483,6 +1487,15 @@ async function dmSweep(force=false){
       for(const c of data||[]){
         const s = sm.get(String(c.staff_id)); if(!s||!s.active) continue;
         await dmTry(()=>sendDmOnce({eventKey:`dm:corr:${c.id}:${c.status}`,entityId:c.id,staff:s,...correctionDm(c)}),'correction');
+      }
+      // 2b) admin asked for details: request stays pending, note starts with ❓ (one DM per question)
+      const {data:asks,error:ae} = await admin.from('corrections').select('*').eq('status','pending').like('admin_note','❓%').limit(200);
+      if(ae) throw ae;
+      const am = await dmStaffMap((asks||[]).map(c=>c.staff_id));
+      for(const c of asks||[]){
+        const s = am.get(String(c.staff_id)); if(!s||!s.active) continue;
+        let h=0; for(const ch of String(c.admin_note)) h=(h*31+ch.codePointAt(0))>>>0;
+        await dmTry(()=>sendDmOnce({eventKey:`dm:corr:${c.id}:ask:${h.toString(36)}`,entityId:c.id,staff:s,...correctionAskDm(c)}),'correction question');
       }
     }
     // 3) Sent Early (fallback without amount if the portal's instant call failed) + 4) PAID

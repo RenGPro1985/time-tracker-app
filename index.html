@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-25-b66">
+<meta name="smb-build" content="2026-12-26-b67">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -685,7 +685,8 @@ th.eg-new,td.eg-new{background:rgba(242,184,75,.07)}
   <div class="card" style="width:100%;max-width:760px;margin:auto;max-height:calc(100vh - 40px);overflow:auto">
     <div class="hdr"><h3 style="font-size:15px">Review time correction</h3><button class="btn btn-ghost" id="corrReviewClose">Close</button></div>
     <div class="muted" id="corrReviewContext" style="font-size:12px;margin-bottom:12px"></div>
-    <div class="grid" style="grid-template-columns:1fr 1fr;gap:10px">
+    <div id="corrReviewAsk" class="hide"></div>
+    <div class="grid" id="corrReviewTools" style="grid-template-columns:1fr 1fr;gap:10px">
       <div><label>Recorded activity</label><select id="corrReviewEntry"></select></div>
       <div><label>Resolution</label><select id="corrReviewAction"><option value="" selected disabled>Choose a resolution</option><option value="delete_duplicate">Delete confirmed duplicate record</option><option value="change_start">Change start time</option><option value="change_end">Change end time</option><option value="waive_overbreak">Waive overbreak (trim break to its allowance, extra minutes become Working)</option><option value="change_activity">Change activity</option><option value="split_entry">Split into a second activity</option><option value="extend_shift">Extend shift to (logged out early / missing logout)</option></select></div>
       <div id="corrReviewStartWrap" class="hide"><label>Correct start time (PHT)</label><input type="datetime-local" id="corrReviewStart"></div>
@@ -697,8 +698,8 @@ th.eg-new,td.eg-new{background:rgba(242,184,75,.07)}
     <div id="corrReviewImpact" class="note" style="margin-top:10px"></div>
     <div id="corrReviewProof" class="note" style="margin-top:10px;font-size:12.5px"></div>
     <div style="margin-top:12px"><label>Whose error was it? (required to apply — drives the report and Perfect Shift)</label><div class="cr-causes" id="corrReviewCause"></div></div>
-    <div style="margin-top:12px"><label>Admin reason (required; visible to staff)</label><textarea id="corrReviewReason" maxlength="1000" rows="3" placeholder="Explain the correction or rejection."></textarea></div>
-    <div class="row" style="margin-top:12px"><button class="btn btn-teal" id="corrReviewApprove">Apply correction</button><button class="btn btn-rose" id="corrReviewReject">Reject</button><span class="muted" id="corrReviewMsg" style="font-size:12px"></span></div>
+    <div style="margin-top:12px"><label for="corrReviewReason">Your note to staff (required; they will see this)</label><textarea id="corrReviewReason" maxlength="1000" rows="3" placeholder="Explain the correction or rejection."></textarea></div>
+    <div class="row" style="margin-top:12px"><button class="btn btn-teal" id="corrReviewApprove">Apply correction</button><button class="btn btn-ghost hide" id="corrReviewEdit">Change it first</button><button class="btn btn-ghost" id="corrReviewAskBtn" title="Send it back to the staff member with your question. It stays pending.">Ask for details</button><button class="btn btn-rose" id="corrReviewReject">Reject</button><span class="muted" id="corrReviewMsg" style="font-size:12px"></span></div>
   </div>
 </div>
 
@@ -784,16 +785,19 @@ th.eg-new,td.eg-new{background:rgba(242,184,75,.07)}
         <div class="card">
           <div class="hdr"><h3 style="font-size:15px">Request a correction</h3><span class="badge">Admin approval required</span></div>
           <div class="row" style="align-items:flex-end">
-            <div style="flex:0 0 170px"><label>Shift date</label><input type="date" id="corrDate"></div>
-            <div style="flex:1;min-width:240px"><label>Recorded activity to correct</label><select id="corrEntry"><option value="">Choose a shift date first</option></select></div>
+            <div style="flex:0 0 170px"><label for="corrDate">1. Shift date</label><input type="date" id="corrDate"></div>
+            <div style="flex:1;min-width:240px"><label for="corrEntry">Which record is wrong?</label><select id="corrEntry"><option value="">Choose a shift date first</option></select></div>
           </div>
-          <div style="margin-top:10px"><label>What happened? (required)</label><div class="cr-reasons" id="corrReasons"></div></div>
-          <div style="margin-top:10px"><label>Details (required)</label><input id="corrMsg" maxlength="1000" placeholder="e.g. I came back from lunch at 2:00 PM but forgot to click Working."></div>
+          <div style="margin-top:12px"><label>2. What should we change?</label><div class="cf-kinds" id="corrKinds"></div></div>
+          <div id="corrFixFields" class="cf-fields"></div>
+          <div id="corrPreview" class="cf-prev" aria-live="polite"></div>
+          <div style="margin-top:12px"><label>3. Why did this happen? (required)</label><div class="cr-reasons" id="corrReasons"></div></div>
+          <div style="margin-top:10px"><label for="corrMsg">Short explanation (required)</label><input id="corrMsg" maxlength="600" placeholder="e.g. I came back from lunch but forgot to click Working."></div>
           <div style="margin-top:10px"><label id="corrProofLbl">Proof screenshot</label>
             <input type="file" id="corrProof" multiple accept="image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf,.heic,.heif" style="width:100%">
             <div id="corrProofList"></div>
             <div class="muted" style="font-size:11.5px;margin-top:4px">Up to 3 photos or screenshots · JPG/PNG/PDF · max 10 MB each · 🔒 only you and Sir Rendy can open them. Required for "App / page error" and "Internet or power outage".</div></div>
-          <div class="row" style="margin-top:12px;align-items:center"><button class="btn btn-gold" id="corrBtn">Send request</button></div>
+          <div class="row" style="margin-top:12px;align-items:center"><button class="btn btn-gold" id="corrBtn">Send request</button><span class="muted" id="corrBtnNote" style="font-size:12px"></span></div>
           <div class="muted" style="font-size:11.5px;margin-top:8px">You may use any break type more than once. Break minutes accumulate; a correction is only for an incorrect recorded entry.</div>
           <div id="myCorrections" style="margin-top:14px"></div>
         </div>
@@ -3942,7 +3946,7 @@ function renderPayPeriodTable(p,byDay,cMe,ssm){
    payroll which time block should change, and approving it used to leave the time data
    untouched. Activities (including the same break type) can occur repeatedly; totals are
    cumulative, so selection is never treated as proof that an entry is a duplicate. */
-let correctionDateEntries=[];
+let correctionDateEntries=[], correctionDateCtx=null;
 function phtDateTimeLocal(value){
   const d=new Date(value); const parts=phParts(d);
   return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
@@ -3950,7 +3954,7 @@ function phtDateTimeLocal(value){
 function entryLabel(e){return `${e.activity} · ${phTime(new Date(e.started_at))} – ${e.ended_at?phTime(new Date(e.ended_at)):'running'} · ${hm(minutesOf(e))}`;}
 async function loadCorrectionDateEntries(){
   const date=$('corrDate').value;
-  correctionDateEntries=[];
+  correctionDateEntries=[];correctionDateCtx=null;window.CORR?.paintFix?.();
   $('corrEntry').innerHTML='<option value="">'+(date?'Loading recorded activities…':'Choose a shift date first')+'</option>';
   if(!date) return;
   const from=new Date(date+'T00:00:00+08:00'); from.setDate(from.getDate()-1);
@@ -3961,7 +3965,9 @@ async function loadCorrectionDateEntries(){
   ]);
   if(entryErr||shiftErr){ $('corrEntry').innerHTML='<option value="">Could not load records</option>'; return alert((entryErr||shiftErr).message); }
   const dateMap=buildShiftDateMap(shifts||[]);
+  if($('corrDate').value!==date)return; // a newer date was picked while loading
   correctionDateEntries=(entries||[]).filter(e=>e.ended_at&&shiftDateOf(e,dateMap)===date);
+  correctionDateCtx={all:entries||[],shiftsById:Object.fromEntries((shifts||[]).map(x=>[x.id,x]))};
   $('corrEntry').innerHTML='<option value="">Select the recorded activity</option>'+correctionDateEntries.map(e=>`<option value="${e.id}">${escapeHtml(entryLabel(e))}</option>`).join('');
   if(!correctionDateEntries.length)$('corrEntry').innerHTML='<option value="">No closed activity records on this shift date</option>';
 }
@@ -5246,7 +5252,7 @@ async function renderSheetGrid(){
    ============================================================ */
 let correctionRows=[], correctionReview=null;
 const CORRECTION_ACTIVITIES=['Working','15min Break','30min Break','60min Break','Personal Break','Bio Break','H2O Break','Meeting/Coaching','Overtime'];
-function correctionStatus(c){return c.status==='approved'?'Approved — '+(c.admin_note||'applied'):c.status==='rejected'?'Rejected — '+(c.admin_note||'no reason recorded'):'Pending review';}
+function correctionStatus(c){return c.status==='approved'?'Approved — '+(c.admin_note||'applied'):c.status==='rejected'?'Rejected — '+(c.admin_note||'no reason recorded'):String(c.admin_note||'').startsWith('❓')?'Waiting for staff to answer: '+c.admin_note.slice(1).trim():String(c.admin_note||'').startsWith('💬')?'💬 Staff answered. Ready for review':'Pending review';}
 async function loadCorrections(){
   if(window.CORR)return CORR.loadAdmin();
   $('corrFilter').onchange=loadCorrections;
@@ -5368,7 +5374,8 @@ function correctionImpactHtml(beforeEntries,afterEntries,shift,staffId){
 async function openCorrectionReview(id){
   const corr=correctionRows.find(c=>c.id===id); if(!corr)return;
   $('corrReviewOverlay').style.display='flex'; $('corrReviewMsg').textContent='Loading recorded activities…';
-  $('corrReviewContext').textContent=`${(staffList.find(s=>s.id===corr.staff_id)||{}).full_name||'Staff'} · Shift date ${corr.target_date||'not specified'} · ${corr.message}`;
+  $('corrReviewContext').textContent=`${(staffList.find(s=>s.id===corr.staff_id)||{}).full_name||'Staff'} · Shift date ${corr.target_date||'not specified'}${window.CORR&&CORR.parseFix(corr.message)?'':' · '+corr.message}`;
+  window.CORR?.resetAsk?.();
   const date=corr.target_date;
   if(!date){$('corrReviewMsg').textContent='This legacy request has no shift date. Reject it and ask staff to submit a linked record.';return;}
   const from=new Date(date+'T00:00:00+08:00');from.setDate(from.getDate()-1);
@@ -5388,6 +5395,7 @@ async function openCorrectionReview(id){
   $('corrReviewActivity').innerHTML=CORRECTION_ACTIVITIES.map(a=>`<option value="${a}">${a}</option>`).join('');$('corrReviewActivity').dataset.forEntry='';
   $('corrReviewSplitActivity').innerHTML=CORRECTION_ACTIVITIES.map(a=>`<option value="${a}">${a}</option>`).join('');
   $('corrReviewAction').value=''; $('corrReviewStart').value=''; $('corrReviewEnd').value=''; $('corrReviewSplitAt').value=''; $('corrReviewEntry').disabled=!!corr.entry_id; $('corrReviewReason').value=''; $('corrReviewMsg').textContent='';
+  if(window.CORR)CORR.prefillReview(corr);
   await refreshCorrectionReview();
 }
 /* b30: helpers — mirror the DB gap-close rule (resolve_time_correction, b30) in the preview,
@@ -5518,7 +5526,9 @@ function simulateExtendShift(picked,endIso){
 }
 async function applyCorrectionResolution(status){
   if(!correctionReview)return;
-  const reason=$('corrReviewReason').value.trim(); if(!reason)return alert('Admin reason is required and will be visible to staff.');
+  const autoNote=window.CORR?CORR.autoNote():'', reason=$('corrReviewReason').value.trim();
+  if(status==='rejected'&&autoNote&&reason===autoNote)return alert('Write why you are rejecting this. The note still says it is approved.');
+  if(!reason)return alert('Admin reason is required and will be visible to staff.');
   const corr=correctionReview.corr, entry=$('corrReviewEntry').value;
   if(!entry)return alert('Select a recorded activity.');
   $('corrReviewMsg').textContent='Saving…';
@@ -12568,6 +12578,17 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
 
   /* ---------- styles ---------- */
   const css=`#myCorrections{max-height:240px}
+.cf-kinds{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:7px}
+.cf-kinds button{text-align:left;background:var(--card2);border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:8px 11px;font:600 12.5px/17px Inter;cursor:pointer}
+.cf-kinds button small{display:block;font-weight:400;font-size:11.5px;color:var(--muted)}
+.cf-kinds button[aria-pressed=true]{border-color:var(--gold);background:rgba(227,166,62,.14)}
+.cf-fields{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}.cf-fields>div{flex:0 1 260px}
+.cf-prev,.cf-ask{margin-top:10px;border:1px solid rgba(63,191,174,.45);background:rgba(63,191,174,.09);border-radius:12px;padding:11px 13px;font-size:12.5px;line-height:18px}
+.cf-prev.bad{border-color:rgba(226,104,95,.55);background:rgba(226,104,95,.1)}
+.cf-ask{margin:0 0 12px;border-color:rgba(227,166,62,.5);background:rgba(227,166,62,.1)}
+.cf-h{font-weight:700;color:#6fe0cf;margin-bottom:3px}.cf-ask .cf-h{color:var(--gold)}
+.cf-s{font-size:15px;line-height:21px;font-weight:700}
+.cf-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px 18px;margin-top:7px}
 .cr-reasons{display:flex;gap:8px;flex-wrap:wrap}
 .cr-reasons button{background:var(--card2);border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:7px 11px;font-size:12.5px;cursor:pointer;font-family:Inter}
 .cr-reasons button.on{border-color:var(--gold);background:rgba(227,166,62,.14);color:var(--gold)}
@@ -12653,6 +12674,8 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
       paintPicked();
     };
     const btn=$id('corrBtn'); btn.onclick=CORR.submit;
+    $id('corrEntry').onchange=()=>CORR.paintFix();
+    CORR.paintKinds(); CORR.paintFix();
     paintPicked();
   };
   CORR.submit=async function(){
@@ -12661,22 +12684,213 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     const entry=(typeof correctionDateEntries!=='undefined'?correctionDateEntries:[]).find(e=>e.id===entryId);
     if(!date) return alert('Choose the shift date.');
     if(!entry) return alert('Select the recorded activity that needs correction. Running activities cannot be corrected.');
-    if(!pickedReason) return alert('Choose what happened.');
-    if(!msg) return alert('Describe what needs fixing (for example the real time you came back).');
-    if(PROOF_REQUIRED.has(pickedReason)&&!pickedFiles.length) return alert('Please attach a screenshot as proof for "'+reasonLabel(pickedReason)+'".');
+    const fix=CORR.currentFix();
+    if(fix.error) return alert(fix.error);
+    if(!pickedReason) return alert('Choose why this happened.');
+    if(!msg) return alert('Add a short explanation of what happened.');
+    if(PROOF_REQUIRED.has(pickedReason)&&!pickedFiles.length&&!(replyTo&&replyTo.hasProof)) return alert('Please attach a screenshot as proof for "'+reasonLabel(pickedReason)+'".');
     btn.disabled=true; const old=btn.textContent; btn.textContent='Sending…';
     try{
-      const {data,error}=await sb.from('corrections').insert({staff_id:me.id,shift_id:entry.shift_id,entry_id:entry.id,target_date:date,message:msg,reason_code:pickedReason}).select('id').single();
+      const full=`${fix.sentence} Details: ${msg}`, row={shift_id:entry.shift_id,entry_id:entry.id,target_date:date,message:full,reason_code:pickedReason};
+      let data,error;
+      if(replyTo){ // answering Sir Rendy's question updates the same pending request
+        ({data,error}=await sb.from('corrections').update({...row,admin_note:'💬 '+replyTo.q}).eq('id',replyTo.id).eq('staff_id',me.id).eq('status','pending').select('id').maybeSingle());
+        if(error||!data){ // reviewed meanwhile, or edits are not allowed: never lose the answer
+          const {data:now}=await sb.from('corrections').select('status').eq('id',replyTo.id).maybeSingle();
+          if(now&&now.status!=='pending') return alert('This request was already reviewed. Refresh the page to see the result.');
+          ({data,error}=await sb.from('corrections').insert({staff_id:me.id,...row}).select('id').single());
+        }
+      }else ({data,error}=await sb.from('corrections').insert({staff_id:me.id,...row}).select('id').single());
       if(error) return alert(error.message);
-      let note='Sent to your admin for review.';
+      let note=replyTo?'Your answer was sent to Sir Rendy.':'Sent to Sir Rendy for review.';
       if(pickedFiles.length){
         const r=await uploadAll(pickedFiles,data.id);
         if(r.errs.length) note=`Your request was sent, but ${r.errs.length} file(s) did not upload:\n${r.errs.join('\n')}\n\nUse "📎 Add proof" on the request below to try again.`;
       }
-      $id('corrMsg').value=''; $id('corrEntry').value=''; pickedFiles=[]; pickedReason='';
+      $id('corrMsg').value=''; $id('corrEntry').value=''; pickedFiles=[]; pickedReason=''; CORR.clearFix();
       $id('corrReasons').querySelectorAll('button').forEach(x=>x.classList.remove('on')); paintPicked();
       await CORR.renderMine(); alert(note);
-    } finally { btn.disabled=false; btn.textContent=old; }
+    } finally { btn.disabled=false; btn.textContent=replyTo?'Send my answer':'Send request'; }
+  };
+
+  /* ---------- Guided fix [Rendy, 2026-12-26] ----------
+     Staff pick the RESULT they want; it is written as one fixed sentence in corrections.message, and the
+     review box reads that same sentence back into the resolution tools. No extra columns needed. */
+  const KINDS=[
+    ['change_end','It ended at a different time','Came back earlier, or forgot to log out'],
+    ['change_start','It started at a different time','Clicked it late or early'],
+    ['change_activity','Wrong activity','It says break, but I was working'],
+    ['split_entry','Part of it was something else','Break first, then a meeting'],
+    ['delete_duplicate','It was recorded twice','The same record shows two times'],
+    ['extend_shift','My shift ended too early','Logged out by mistake but kept working'],
+    ['other','Something else','None of these fit']];
+  let kind='', vals={}, replyTo=null;
+  const askOf=c=>c.status==='pending'&&String(c.admin_note||'').startsWith('❓')?c.admin_note.slice(1).trim():'';
+  const hhmm=v=>phTime(new Date(v));
+  const T='(\\d{2}:\\d{2})', A='('+CORRECTION_ACTIVITIES.map(a=>a.replace('/','\\/')).join('|')+')';
+  const RX=[['change_end',new RegExp(`^Change the end of my .+? from ${T} to ${T}\\.`)],['change_start',new RegExp(`^Change the start of my .+? from ${T} to ${T}\\.`)],
+    ['change_activity',new RegExp(`^Change my .+? at ${T} to ${A}\\.`)],['split_entry',new RegExp(`^Split my .+? at ${T}\\. After that it should be ${A}\\.`)],
+    ['delete_duplicate',/^Remove my .+? at (\d{2}:\d{2})\. It is a duplicate\./],['extend_shift',new RegExp(`^Extend my shift\\. It really ended at ${T}\\.`)],['other',/^Result I want: /]];
+  CORR.parseFix=function(msg){
+    msg=String(msg||'');
+    for(const [k,rx] of RX){const m=rx.exec(msg);if(!m)continue;
+      const i=msg.indexOf(' Details: '),end=i>0?i:msg.length;
+      const v=k==='change_end'||k==='change_start'?{time:m[2]}:k==='change_activity'?{act:m[2]}:k==='split_entry'?{time:m[1],act:m[2]}:k==='extend_shift'?{time:m[1]}:k==='other'?{text:msg.slice(m[0].length,end)}:{};
+      return {kind:k,vals:v,sentence:msg.slice(0,end),note:i>0?msg.slice(i+10):''};}
+    return null;
+  };
+  function sentenceOf(k,v,e){
+    const a=e.activity,s=hhmm(e.started_at),n=e.ended_at?hhmm(e.ended_at):'now';
+    return k==='change_end'?`Change the end of my ${a} from ${n} to ${v.time}.`:k==='change_start'?`Change the start of my ${a} from ${s} to ${v.time}.`
+      :k==='change_activity'?`Change my ${a} at ${s} to ${v.act}.`:k==='split_entry'?`Split my ${a} at ${v.time}. After that it should be ${v.act}.`
+      :k==='delete_duplicate'?`Remove my ${a} at ${s}. It is a duplicate.`:k==='extend_shift'?`Extend my shift. It really ended at ${v.time}.`:`Result I want: ${String(v.text||'').replace(/\bDetails:/g,'Details').trim()}`;
+  }
+  /* A clock time has only one sensible date: the first match after an anchor, or the last one before it. */
+  function clockNear(t,anchor,dir){
+    if(!/^\d{2}:\d{2}$/.test(t||''))return null;
+    let x=new Date(`${phDate(new Date(anchor))}T${t}:00+08:00`).getTime();const a=new Date(anchor).getTime();
+    if(dir>0){while(x<=a)x+=864e5;}else{while(x>=a)x-=864e5;}
+    return new Date(x).toISOString();
+  }
+  /* What the shift looks like after the request. Same rules as the admin preview. */
+  CORR.planFix=function(k,v,entry,ctx,staffId){
+    const before=ctx.all.filter(e=>e.shift_id===entry.shift_id&&e.active!==false).sort((a,b)=>new Date(a.started_at)-new Date(b.started_at));
+    const after=before.map(e=>({...e})),t=after.find(e=>e.id===entry.id),shift=ctx.shiftsById[entry.shift_id],at={};
+    if(!t)return {error:'This record could not be found. Choose the shift date again.'};
+    if((k==='change_end'||k==='change_start'||k==='split_entry'||k==='extend_shift')&&!/^\d{2}:\d{2}$/.test(v.time||''))return {error:'Enter the correct time.',soft:true};
+    if((k==='change_activity'||k==='split_entry')&&!v.act)return {error:'Choose the correct activity.',soft:true};
+    if(k==='other')return String(v.text||'').trim().length>=10?{before,after:null}:{error:'Write the exact result you want. Example: "Please make my 60min Break 1:00 to 2:00."',soft:true};
+    if(k==='change_end'){
+      const o=t.ended_at,x=clockNear(v.time,t.started_at,1);
+      if(hhmm(o)===v.time)return {error:`This record already ends at ${v.time}. Enter the time it really ended.`};
+      if(new Date(x)-new Date(t.started_at)>12*36e5)return {error:`${v.time} is before this record started (${hhmm(t.started_at)}). Check the time.`};
+      t.ended_at=x;b30CloseAfter(after,t,o);at.end=x;
+    }else if(k==='change_start'){
+      const o=t.started_at,x=clockNear(v.time,t.ended_at,-1);
+      if(hhmm(o)===v.time)return {error:`This record already starts at ${v.time}. Enter the time it really started.`};
+      if(new Date(t.ended_at)-new Date(x)>12*36e5)return {error:`${v.time} is after this record ended (${hhmm(t.ended_at)}). Check the time.`};
+      t.started_at=x;b30CloseBefore(after,t,o);at.start=x;
+    }else if(k==='change_activity'){
+      if(v.act===t.activity)return {error:`This record is already ${v.act}. Choose the activity it should be.`};
+      t.activity=v.act;
+    }else if(k==='split_entry'){
+      const x=clockNear(v.time,t.started_at,1);
+      if(!(new Date(x)<new Date(t.ended_at)))return {error:`The time must be between ${hhmm(t.started_at)} and ${hhmm(t.ended_at)}.`};
+      if(v.act===t.activity)return {error:'The second activity must be different from the first.'};
+      after.push({...t,id:'split',activity:v.act,started_at:x});t.ended_at=x;at.split=x;
+    }else if(k==='delete_duplicate')after.splice(after.indexOf(t),1);
+    else if(k==='extend_shift'){
+      const last=before[before.length-1],le=last.ended_at||last.started_at,x=clockNear(v.time,le,1),keep=correctionReview;let sim;
+      if(new Date(x)-new Date(le)>12*36e5)return {error:`${v.time} is not after your last record, which ended at ${hhmm(le)}. Check the time.`};
+      try{correctionReview={corr:{staff_id:staffId},options:before,shiftsById:ctx.shiftsById,allEntries:ctx.all};sim=simulateExtendShift(entry,x);}finally{correctionReview=keep;}
+      if(sim.error)return {error:sim.error.replace(/\bHer\b/g,'Your').replace(/ Send this one to Viktor\./,' Choose "Something else" and explain it.').replace(/ To shorten a shift use Change end time\./,'')};
+      return {before,after:sim.after,shift:sim.shift,at:{end:x}};
+    }
+    after.sort((a,b)=>new Date(a.started_at)-new Date(b.started_at));
+    /* One request can move only one boundary. When the time falls inside the neighbouring record, the same result
+       is reached by correcting that neighbour instead, so offer it. */
+    const bi=before.findIndex(e=>e.id===entry.id),inside=(e,x)=>e&&e.ended_at&&new Date(x)>new Date(e.started_at)&&new Date(x)<new Date(e.ended_at);
+    const overlap=after.some((e,i)=>i&&after[i-1].ended_at&&new Date(after[i-1].ended_at)-new Date(e.started_at)>2000);
+    if(overlap&&at.start&&inside(before[bi-1],at.start)&&before[bi-1].activity!==entry.activity)
+      return {error:`At ${v.time} your ${before[bi-1].activity} was still running. To get this result, split that ${before[bi-1].activity} instead.`,alt:{id:before[bi-1].id,kind:'split_entry',vals:{time:v.time,act:entry.activity}}};
+    if(overlap&&at.end&&inside(before[bi+1],at.end)&&before[bi+1].activity!=='Working')
+      return {error:`At ${v.time} your ${before[bi+1].activity} had already started. To get this result, change the start of that ${before[bi+1].activity} instead.`,alt:{id:before[bi+1].id,kind:'change_start',vals:{time:v.time}}};
+    for(let i=1;i<after.length;i++){const p=after[i-1],n=after[i];
+      if(p.ended_at&&new Date(p.ended_at)-new Date(n.started_at)>2000)return {error:`This would overlap your ${(p.id===t.id?n:p).activity} (${hhmm((p.id===t.id?n:p).started_at)}). Check the time, or choose "Something else".`};}
+    return {before,after,shift,at};
+  };
+  const lineOf=e=>`${esc(e.activity)}, ${hhmm(e.started_at)} – ${e.ended_at?hhmm(e.ended_at):'running'}`;
+  function diffHtml(pl){
+    const key=e=>`${e.activity}|${hhmm(e.started_at)}|${e.ended_at?hhmm(e.ended_at):''}`,B=new Set(pl.before.map(key)),Af=new Set(pl.after.map(key));
+    const l=pl.before.filter(e=>!Af.has(key(e))),r=pl.after.filter(e=>!B.has(key(e)));
+    return `<div class="cf-two"><div><span class="muted">Now</span>${l.map(e=>`<div>${lineOf(e)}</div>`).join('')||'<div>No change</div>'}</div><div><span style="color:#6fe0cf">After approval</span>${r.map(e=>`<div>${lineOf(e)}</div>`).join('')||`<div>${l.length?'Removed':'No change'}</div>`}</div></div>`;
+  }
+  const pickedEntry=()=>correctionDateEntries.find(e=>e.id===$id('corrEntry').value);
+  CORR.currentFix=function(){
+    const e=pickedEntry();
+    if(!e)return {error:'Choose the record that is wrong.',soft:true};
+    if(!kind)return {error:'Choose what we should change.',soft:true};
+    if(!correctionDateCtx)return {error:'Your records are still loading. Try again in a moment.',soft:true};
+    const pl=CORR.planFix(kind,vals,e,correctionDateCtx,me.id);
+    return pl.error?pl:{...pl,sentence:sentenceOf(kind,vals,e)};
+  };
+  CORR.paintKinds=function(){
+    const w=$id('corrKinds');if(!w)return;
+    w.innerHTML=KINDS.map(([k,t,h])=>`<button type="button" data-k="${k}" aria-pressed="${k===kind}">${t}<small>${h}</small></button>`).join('');
+    w.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{kind=b.dataset.k;vals={};w.querySelectorAll('[data-k]').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));paintFields();CORR.paintFix();});
+    paintFields();
+  };
+  function paintFields(){
+    const f=$id('corrFixFields');if(!f)return;
+    const time=l=>`<div><label for="cfTime">${l}</label><input type="time" id="cfTime" value="${esc(vals.time||'')}"></div>`;
+    const act=l=>`<div><label for="cfAct">${l}</label><select id="cfAct"><option value="">Choose the activity</option>${CORRECTION_ACTIVITIES.map(a=>`<option${a===vals.act?' selected':''}>${a}</option>`).join('')}</select></div>`;
+    f.innerHTML=kind==='change_end'?time('It really ended at (PHT)'):kind==='change_start'?time('It really started at (PHT)'):kind==='change_activity'?act('It should be'):kind==='split_entry'?time('The second activity started at (PHT)')+act('The second activity is')
+      :kind==='delete_duplicate'?'<div class="muted" style="font-size:12.5px">The record you chose above will be removed. The other copy stays.</div>':kind==='extend_shift'?time('My shift really ended at (PHT)')
+      :kind==='other'?`<div style="flex:1 1 100%"><label for="cfText">The exact result you want (required)</label><input id="cfText" maxlength="300" value="${esc(vals.text||'')}" placeholder="e.g. Please make my 60min Break 1:00 to 2:00, then Working until 5:00."></div>`:'';
+    [['cfTime','time'],['cfAct','act'],['cfText','text']].forEach(([id,k])=>{const i=$id(id);if(i)i.oninput=i.onchange=()=>{vals[k]=i.value;CORR.paintFix();};});
+  }
+  CORR.paintFix=function(){
+    const box=$id('corrPreview'),n=$id('corrBtnNote');if(!box)return;
+    const show=kind&&pickedEntry();
+    if(!show){box.innerHTML='';box.style.display='none';if(n)n.textContent='';return;}
+    const f=CORR.currentFix();box.style.display='';box.classList.toggle('bad',!!f.error&&!f.soft);
+    box.innerHTML=f.error?`<div>${f.soft?'':'⚠ '}${esc(f.error)}</div>${f.alt?'<button type="button" class="btn btn-gold" style="margin-top:8px;padding:6px 12px" data-alt>Do that for me</button>':''}`:`<div class="cf-h">This is what Sir Rendy will see</div><div class="cf-s">${esc(f.sentence)}</div>${f.after?diffHtml(f):'<div class="muted">Sir Rendy will decide after reading this.</div>'}`;
+    const ab=box.querySelector('[data-alt]');if(ab)ab.onclick=()=>{if(!correctionDateEntries.some(e=>e.id===f.alt.id))return;$id('corrEntry').value=f.alt.id;kind=f.alt.kind;vals={...f.alt.vals};CORR.paintKinds();CORR.paintFix();};
+    if(n)n.textContent=f.error?'':'Check the box above first. Is that the change you want?';
+  };
+  CORR.clearFix=function(){kind='';vals={};replyTo=null;$id('corrReplyBar')?.remove();CORR.paintKinds();CORR.paintFix();};
+  CORR.answer=async function(c){
+    if(!c)return;
+    const px=CORR.parseFix(c.message);
+    CORR.clearFix();replyTo={id:c.id,q:askOf(c)};
+    $id('corrDate').value=c.target_date||'';await loadCorrectionDateEntries();
+    if(c.entry_id&&correctionDateEntries.some(e=>e.id===c.entry_id))$id('corrEntry').value=c.entry_id;
+    kind=px?px.kind:'';vals=px?{...px.vals}:{};CORR.paintKinds();CORR.paintFix();
+    $id('corrMsg').value=(px?px.note:c.message).slice(0,600);
+    pickedReason=c.reason_code||'';$id('corrReasons').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x.dataset.crReason===pickedReason));
+    paintPicked();
+    /* proof already sent with this request still counts */
+    replyTo.hasProof=(CORR.byCorr[c.id]||[]).length>0;
+    const bar=document.createElement('div');bar.id='corrReplyBar';bar.className='note';bar.style.marginBottom='12px';
+    bar.innerHTML=`<b>Sir Rendy asks:</b> ${esc(replyTo.q)}<br><span class="muted">Update the request below, then press Send my answer.</span> <button type="button" class="btn btn-ghost" style="padding:3px 9px;font-size:12px" data-x>Cancel</button>`;
+    bar.querySelector('[data-x]').onclick=()=>{CORR.clearFix();$id('corrMsg').value='';$id('corrEntry').value='';pickedReason='';$id('corrReasons').querySelectorAll('button').forEach(x=>x.classList.remove('on'));paintPicked();$id('corrBtn').textContent='Send request';};
+    $id('corrDate').closest('.row').insertAdjacentElement('beforebegin',bar);
+    $id('corrBtn').textContent='Send my answer';bar.scrollIntoView({block:'center'});
+  };
+
+  /* ---------- ADMIN: the request, ready to approve ---------- */
+  let auto='';
+  CORR.autoNote=()=>auto;
+  function tools(on){$id('corrReviewTools').classList.toggle('hide',!on);$id('corrReviewEdit').classList.toggle('hide',on);$id('corrReviewApprove').textContent=on?'Apply correction':'Approve as requested';}
+  CORR.resetAsk=function(){auto='';const a=$id('corrReviewAsk');a.classList.add('hide');a.innerHTML='';tools(true);};
+  CORR.prefillReview=function(corr){
+    CORR.resetAsk();
+    const px=CORR.parseFix(corr.message),cr=correctionReview,box=$id('corrReviewAsk'),answered=String(corr.admin_note||'').startsWith('💬'),q=askOf(corr);
+    const extra=(answered?`<div class="muted">You asked: ${esc(corr.admin_note.slice(2).trim())}</div>`:'')+(q?`<div style="color:var(--gold)">Waiting for their answer to: ${esc(q)}</div>`:'');
+    if(!px){if(extra){box.className='cf-ask';box.innerHTML=extra;}return;}
+    const entry=cr.options.find(e=>e.id===corr.entry_id);
+    let pl=null;if(entry&&px.kind!=='other')pl=entry.ended_at||px.kind==='extend_shift'?CORR.planFix(px.kind,px.vals,entry,{all:cr.allEntries,shiftsById:cr.shiftsById},corr.staff_id):{error:'This record is still running.'};
+    box.className='cf-ask';
+    box.innerHTML=`<div class="cf-h">What they are asking you to do</div><div class="cf-s">${esc(px.sentence)}</div>${px.note?`<div>${esc(reasonLabel(corr.reason_code))}: “${esc(px.note)}”</div>`:''}${extra}`
+      +(pl&&!pl.error?diffHtml(pl):px.kind==='other'?'<div class="muted">Choose the resolution below that gives this result, or ask for details.</div>':`<div style="color:#ff9a92">⚠ This cannot be applied as it is${pl&&pl.error?': '+esc(pl.error):'. The record was changed or removed.'} Use the tools below, or ask for details.</div>`);
+    if(!pl||pl.error)return;
+    $id('corrReviewAction').value=px.kind;
+    if(pl.at.start)$id('corrReviewStart').value=phtDateTimeLocal(pl.at.start);
+    if(pl.at.end)$id('corrReviewEnd').value=phtDateTimeLocal(pl.at.end);
+    if(pl.at.split)$id('corrReviewSplitAt').value=phtDateTimeLocal(pl.at.split);
+    if(px.vals.act){$id('corrReviewActivity').value=px.kind==='change_activity'?px.vals.act:entry.activity;$id('corrReviewSplitActivity').value=px.kind==='split_entry'?px.vals.act:'Working';$id('corrReviewActivity').dataset.forEntry=entry.id;}
+    auto='Approved as requested: '+px.sentence;$id('corrReviewReason').value=auto;tools(false);
+  };
+  $id('corrReviewEdit').onclick=()=>{if($id('corrReviewReason').value.trim()===auto)$id('corrReviewReason').value='';auto='';tools(true);$id('corrReviewAction').focus();};
+  $id('corrReviewAskBtn').onclick=async()=>{
+    if(!correctionReview)return;
+    const t=$id('corrReviewReason'),q=t.value.trim();
+    if(!q||q===auto){if(q===auto)t.value='';t.placeholder='Type your question here, then press Ask for details again. Example: What time did you really come back?';t.focus();$id('corrReviewMsg').textContent='Type your question first.';return;}
+    const btn=$id('corrReviewAskBtn');btn.disabled=true;$id('corrReviewMsg').textContent='Sending…';
+    const {data,error}=await sb.from('corrections').update({admin_note:'❓ '+q}).eq('id',correctionReview.corr.id).eq('status','pending').select('id');
+    btn.disabled=false;
+    if(error||!data?.length){$id('corrReviewMsg').textContent=(error&&error.message)||'This correction was already reviewed.';return;}
+    window.DmKick?.kick();closeCorrectionReview();await loadCorrections();
   };
 
   /* ---------- STAFF: my corrections ---------- */
@@ -12694,11 +12908,13 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     box.innerHTML=rows.length?head+`<div style="overflow-x:auto"><table><thead><tr><th>Shift date</th><th>What happened</th><th>Request</th><th>Proof</th><th>Status</th><th>Counted as</th><th>Admin outcome</th></tr></thead><tbody>`+
       rows.map(c=>{const fs=CORR.byCorr[c.id]||[];
         const add=c.status==='pending'&&fs.length<MAX_FILES?`<button class="btn btn-ghost" style="padding:3px 8px;font-size:11.5px" data-cr-add="${c.id}">📎 Add proof</button>`:'';
-        return `<tr><td class="mono">${esc(c.target_date||'—')}</td><td>${esc(reasonLabel(c.reason_code))}</td><td>${esc(c.message)}</td><td>${chips(fs,false)}${add}</td>
-        <td><span class="pill ${c.status==='approved'?'p-work':c.status==='rejected'?'p-bad':'p-break'}"><span class="dot"></span>${esc(c.status)}</span></td>
-        <td>${c.status==='approved'?`<span class="cr-pill ${causePill(c.cause)}">${causeLabel(c.cause)}</span>`:'—'}</td><td>${esc(c.admin_note||'—')}</td></tr>`;}).join('')+`</tbody></table></div>`
+        const q=askOf(c);
+        return `<tr${q?' style="background:rgba(227,166,62,.1)"':''}><td class="mono">${esc(c.target_date||'—')}</td><td>${esc(reasonLabel(c.reason_code))}</td><td>${esc(c.message)}</td><td>${chips(fs,false)}${add}</td>
+        <td><span class="pill ${c.status==='approved'?'p-work':c.status==='rejected'?'p-bad':'p-break'}"><span class="dot"></span>${q?'needs your answer':esc(c.status)}</span></td>
+        <td>${c.status==='approved'?`<span class="cr-pill ${causePill(c.cause)}">${causeLabel(c.cause)}</span>`:'—'}</td><td>${q?`<b>Sir Rendy asks:</b> ${esc(q)}<br><button class="btn btn-gold" style="padding:4px 10px;font-size:12px;margin-top:5px" data-cr-answer="${c.id}">Answer</button>`:String(c.admin_note||'').startsWith('💬')?'Your answer was sent':esc(c.admin_note||'—')}</td></tr>`;}).join('')+`</tbody></table></div>`
       : `<div class="muted" style="font-size:12.5px">No requests yet.</div>`;
     if(window.RF) RF.wire(box);
+    box.querySelectorAll('[data-cr-answer]').forEach(b=>b.onclick=()=>CORR.answer(rows.find(c=>c.id===b.dataset.crAnswer)));
     box.querySelectorAll('[data-cr-add]').forEach(b=>b.onclick=()=>{
       const inp=document.createElement('input'); inp.type='file'; inp.multiple=true; if(window.RF) inp.accept=RF.ACCEPT;
       inp.onchange=async()=>{
