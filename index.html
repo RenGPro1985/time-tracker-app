@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-25-b64">
+<meta name="smb-build" content="2026-12-25-b65">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -17666,12 +17666,16 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
 (function(){
   const st=document.createElement('style');
   st.textContent=`
-#lgStmt{display:flex;flex-direction:column;gap:8px;max-width:760px;font-size:12.5px;line-height:17px}
+#lgStmt{display:flex;flex-direction:column;gap:10px;font-size:12.5px;line-height:17px}
 #lgStmt .sl-g{background:var(--card2);border-radius:10px;overflow:hidden}
 #lgStmt .sl-r{display:flex;justify-content:space-between;gap:12px;padding:5px 12px;border-top:1px solid var(--line)}
 #lgStmt .sl-r:first-child{border-top:0}
-#lgStmt .sl-id{justify-content:flex-start}
-#lgStmt .sl-id>span:first-child{flex:0 0 32%}
+#lgStmt .sl-id{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px 16px;padding:9px 12px}
+#lgStmt .sl-id>div>span:first-child{display:block;font-size:11.5px;line-height:15px;color:var(--muted)}
+#lgStmt .sl-id b{font-size:13.5px}
+#lgStmt .sl-cols{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
+#lgStmt .sl-c1{flex:3 1 400px;min-width:0}
+#lgStmt .sl-c2{flex:2 1 320px;min-width:0;display:flex;flex-direction:column;gap:10px}
 #lgStmt .sl-hp{display:grid;grid-template-columns:minmax(0,1fr) 52px minmax(0,1fr) 120px;gap:0 12px;padding:5px 12px;border-top:1px solid var(--line)}
 #lgStmt .sl-hp:first-child{border-top:0}
 #lgStmt .sl-hp>span:nth-child(3){padding-left:14px}
@@ -17684,9 +17688,10 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
 #lgStmt .sl-t{border-top:1px solid rgba(255,255,255,.22);font-weight:700}
 #lgStmt .sl-t .sl-l{font-weight:700}
 #lgStmt .sl-note{display:block;font-size:11.5px;line-height:15px;font-weight:400;color:var(--muted)}
-#lgStmt .sl-net{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;background:rgba(74,222,128,.09);border:1px solid rgba(74,222,128,.4);border-radius:10px;padding:8px 12px}
+#lgStmt .sl-net{flex:1 1 auto;display:flex;flex-wrap:wrap;align-items:center;align-content:center;gap:6px 10px;background:rgba(74,222,128,.09);border:1px solid rgba(74,222,128,.4);border-radius:10px;padding:14px 14px}
+#lgStmt .sl-net .sl-note{width:100%}
 #lgStmt .sl-net b:first-child{font-family:'Space Grotesk',sans-serif;font-size:15px;line-height:20px}
-#lgStmt .sl-net .mono{margin-left:auto;font-size:19px;line-height:24px;color:#4ADE80;font-weight:700}
+#lgStmt .sl-net .mono{margin-left:auto;font-size:24px;line-height:30px;color:#4ADE80;font-weight:700}
 #lgExplain{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:0 14px;color:#C9CCD6;font-size:12px;line-height:17px}
 #lgExplain summary{cursor:pointer;padding:12px 0;font-size:13px;font-weight:700;color:var(--gold)}
 #lgExplain summary span{font-weight:400;font-size:12px;color:var(--muted);margin-left:6px}
@@ -17699,7 +17704,7 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
 #lgStmt .sl-hp{grid-template-columns:minmax(0,1fr) 112px;gap:4px 12px}
 #lgStmt .sl-hp>span:nth-child(3){padding-left:0}
 #lgStmt .sl-m{flex-basis:112px}
-#lgStmt .sl-id>span:first-child{flex-basis:44%}
+#lgStmt .sl-c1,#lgStmt .sl-c2{flex-basis:100%}
 }`;
   document.head.appendChild(st);
 
@@ -17790,40 +17795,111 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
     const label=paidStatusLabel(r),cls=label==='Paid'?'p-work':label==='Reversed'?'p-bad':'p-off';
     const hp=(a,h,b,p,n)=>`<div class="sl-hp"><span class="sl-l">${a}</span><span class="sl-n mono${Number(h)?'':' sl-z'}">${h}</span><span class="sl-l">${b}${note(n)}</span>${amt(p)}</div>`;
     const F=LEDGER_EXTRA_FIELDS;
-    return `<div class="sl-g">
-<div class="sl-r sl-id"><span class="sl-l">Staff</span><b>${escapeHtml(r.name)}</b></div>
-<div class="sl-r sl-id"><span class="sl-l">Client</span><b>${escapeHtml(r.client)}</b></div>
-<div class="sl-r sl-id"><span class="sl-l">Monthly Contract Fee</span><span><b class="mono" id="lgStmtFee">…</b>${note('Your full-month potential, before game wins')}</span></div></div>
+    return `<div class="sl-g sl-id">
+<div><span>Staff</span><b>${escapeHtml(r.name)}</b></div>
+<div><span>Client</span><b>${escapeHtml(r.client)}</b></div>
+<div><span>Monthly Contract Fee (full-month potential, before game wins)</span><b class="mono" id="lgStmtFee">…</b></div></div>
 <div class="sl-g">
 ${hp('Contracted Hours',r.regularHrs.toFixed(2),'Total Contract Fee',r.regularPay)}
 ${hp('Extended-Hours Fee Differential (Hrs)',r.nightHrs.toFixed(2),'Extended-Hours Fee Differential (Pay)',r.nightPremium,r.ndCapped?`Maximum of ${peso(ND_PAY_CAP)} per payout reached`:'')}
 ${hp('Extended-Hours (Hrs)',r.otHrs.toFixed(2),'Extended-Hours (Pay)',r.otPay)}
 ${hp('PCH/PTO Days',String(r.pchPtoDays),'PCH/PTO Pay',r.pchPtoPay)}</div>
-<div class="sl-g">
+<div class="sl-cols"><div class="sl-g sl-c1">
 ${F.filter(f=>f.group==='addon').map(f=>row(f.label,amt(r.extras[f.key],f.key==='completion_bonus'&&r.extras[f.key]>0?'sl-gold':''),extraNote(r,f.key))).join('')}
 ${row('Sub Total',amt(r.addonSubtotal),'','sl-t')}</div>
-<div class="sl-g">
+<div class="sl-c2"><div class="sl-g">
 ${F.filter(f=>f.group==='deduction').map(f=>row(f.label,ded(Number(r.extras[f.key]||0)),extraNote(r,f.key))).join('')}
 ${row('Adjustments Subtotal',ded(r.deductionSubtotal),'','sl-t')}</div>
-<div class="sl-net"><b>Net Amount Payable</b><span class="pill ${cls}"><span class="dot"></span>${label}</span><span class="mono">${peso(r.total)}</span></div>`;
+<div class="sl-net"><b>Net Amount Payable</b><span class="pill ${cls}"><span class="dot"></span>${label}</span><span class="mono">${peso(r.total)}</span>${note(`Payout date: ${fmtNice(r.cutoffIso)} (${r.phase==='mid'?'15th payout':'end-of-month payout'})`)}</div></div></div>`;
+  }
+
+  /* ---------- PDF statement for loans etc. PAID periods only; client name is never shown [Rendy, 2026-12-25] ---------- */
+  let cur=null,pdfBusy=false;
+  const isPaid=r=>!!(r&&r.paid&&r.paid.status==='paid');
+  function buttons(){
+    const csv=$('dlLedger'),det=$('dlLedgerDetail'),staff=isStaff();
+    let b=$('dlLedgerPdf');
+    if(!b){if(!staff)return;b=document.createElement('button');b.id='dlLedgerPdf';b.type='button';b.className='btn btn-gold';b.onclick=downloadPdf;csv.insertAdjacentElement('beforebegin',b);}
+    b.classList.toggle('hide',!staff);
+    csv.classList.toggle('btn-gold',!staff);csv.classList.toggle('btn-ghost',staff);
+    csv.textContent=staff?'Summary CSV':'Download Summary CSV';det.textContent=staff?'Shift Detail CSV':'Download Shift Detail CSV';
+    const ok=!!cur&&isPaid(cur.r);
+    b.disabled=!ok||pdfBusy;b.style.opacity=ok?'':'.55';b.style.cursor=ok?'':'not-allowed';
+    b.textContent=pdfBusy?'Preparing PDF…':ok||!cur?'Download PDF':'PDF available once paid';
+    b.title=ok?'Download this paid period as a PDF statement':'The PDF is available only for periods marked Paid, because those amounts are final.';
+  }
+  function buildPdf(J,r,start,end,potential){
+    const doc=new J({unit:'pt',format:'a4'}),W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight(),L=45,R=W-45;
+    const A=civPdfAscii,navy=[31,58,95],ink=[27,34,48],grey=[74,82,96],p2=v=>num(zero(v)?0:v);
+    const set=(sz,bold,c)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(sz);doc.setTextColor(...(c||ink));};
+    doc.setProperties({title:'Contractor Ledger Statement',author:'SMB Virtual Staffing LLC'});
+    set(14,true,navy);doc.text('SMB Virtual Staffing LLC',L,52);
+    set(9,false,grey);doc.text('303 Perimeter Center North, Ste. 300, Atlanta, GA 30346',L,66);doc.text('678-944-9791 | smbvirtualstaffing.com',L,78);
+    set(14,true);doc.text('Contractor Ledger Statement',R,52,{align:'right'});
+    set(9,false,grey);doc.text('Generated '+new Date().toLocaleString('en-US',{timeZone:'Asia/Manila',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}).replace(/\u202f/g,' ')+' PHT',R,66,{align:'right'});
+    doc.setDrawColor(...navy);doc.setLineWidth(1.5);doc.line(L,88,R,88);
+    /* Paid pay is frozen but the monthly rate is not. If they no longer agree (an old rate), leave the monthly figures out rather than print a wrong one. */
+    const rateOk=Math.abs(r.regularHrs*r.rate-r.regularPay)<=1;
+    const info=[['Contractor',A(r.name)],['Service period',`${fmtNice(start)} to ${fmtNice(end)}`],['Client','SMB Virtual Staffing LLC'],['Payout date',`${fmtNice(r.cutoffIso)} (${r.phase==='mid'?'15th':'end of month'})`]];
+    if(rateOk)info.push(['Base contract fee per month','PHP '+num(r.monthly)]);
+    const showPot=rateOk&&potential!==null;if(showPot)info.push(['Full-month potential*','PHP '+num(potential)]);
+    let y=106;
+    info.forEach(([k,v],i)=>{const x=i%2?L+(R-L)/2:L;set(8.5,false,grey);doc.text(k,x,y);set(11,true);doc.text(A(v),x,y+13);if(i%2||i===info.length-1)y+=32;});
+    const table=(head,body,foot)=>{doc.autoTable({startY:y,margin:{left:L,right:45},head:[head],body,foot:foot?[foot]:undefined,theme:'plain',
+      styles:{font:'helvetica',fontSize:10,cellPadding:{top:3.2,bottom:3.2,left:6,right:6},textColor:ink,lineColor:[213,217,224],lineWidth:{bottom:0.6}},
+      headStyles:{fillColor:navy,textColor:[255,255,255],fontStyle:'bold',lineWidth:0},footStyles:{fontStyle:'bold',lineColor:navy,lineWidth:{top:1}},
+      columnStyles:head.length===3?{1:{cellWidth:100},2:{cellWidth:120}}:{1:{cellWidth:120}},
+      didParseCell:d=>{if(d.column.index>0)d.cell.styles.halign='right';}});y=doc.lastAutoTable.finalY+12;};
+    table(['Services rendered','Hours / days','Amount (PHP)'],[
+      ['Total Contract Fee (Contracted Hours)',r.regularHrs.toFixed(2)+' hrs',p2(r.regularPay)],
+      ['Extended-Hours Fee Differential',r.nightHrs.toFixed(2)+' hrs',p2(r.nightPremium)],
+      ['Extended-Hours',r.otHrs.toFixed(2)+' hrs',p2(r.otPay)],
+      ['PCH/PTO',r.pchPtoDays+(r.pchPtoDays===1?' day':' days'),p2(r.pchPtoPay)]]);
+    const F=LEDGER_EXTRA_FIELDS,sg=v=>zero(v)?'0.00':(v>0?'-':'+')+num(Math.abs(v));
+    table(['Bonuses, allowances and reimbursements','Amount (PHP)'],F.filter(f=>f.group==='addon').map(f=>[f.label,p2(r.extras[f.key])]),['Sub Total',p2(r.addonSubtotal)]);
+    table(['Deductions and adjustments','Amount (PHP)'],F.filter(f=>f.group==='deduction').map(f=>[f.label,sg(Number(r.extras[f.key]||0))]),['Adjustments Subtotal',sg(r.deductionSubtotal)]);
+    doc.setDrawColor(...navy);doc.setLineWidth(1.5);doc.rect(L,y,R-L,36);
+    set(13,true);doc.text('Net Amount Payable',L+10,y+23);
+    const bx=L+10+doc.getTextWidth('Net Amount Payable')+12;
+    doc.setDrawColor(22,101,52);doc.setLineWidth(1);doc.rect(bx,y+11,38,15);set(9,true,[22,101,52]);doc.text('PAID',bx+19,y+21.7,{align:'center'});
+    set(16,true);doc.text('PHP '+num(r.total),R-10,y+24,{align:'right'});
+    y+=52;
+    if(showPot){set(9,false,grey);doc.text(doc.splitTextToSize('*What a full standard month can earn with every contracted hour worked and all monthly items earned. It is not a guaranteed amount.',R-L),L,y);}
+    doc.setDrawColor(195,201,211);doc.setLineWidth(0.8);doc.line(L,H-62,R,H-62);
+    set(9,false,grey);doc.text('This statement is for services rendered as an independent contractor. It is not a payslip or a certificate of employment.',L,H-48);
+    doc.text("To verify this statement, email rendy@smb-vs.com with the contractor's name and service period.",L,H-36);
+    return doc;
+  }
+  async function downloadPdf(){
+    const c=cur;if(pdfBusy||!c||!isPaid(c.r))return;
+    if(!LedgerLoadGuard.ok())return alert('Some payroll data did not load. Press Run again, then download the PDF.');
+    pdfBusy=true;buttons();
+    try{
+      const J=await civPdfLibs();let pot=null;try{pot=await monthlyFee(c.r);}catch(e){}
+      buildPdf(J,c.r,c.start,c.end,pot).save(`Contractor-Ledger_${civPdfAscii(c.r.name).trim().replace(/[^A-Za-z0-9\u00C0-\u00FF]+/g,'-')}_${c.start}_${c.end}.pdf`);
+    }catch(e){alert('Could not create the PDF. Check your internet and try again.');console.error('[StaffLedger PDF]',e);}
+    pdfBusy=false;buttons();
   }
 
   function loading(){
     if(!isStaff())return;
-    try{const b=box();if(!b.innerHTML)b.innerHTML='<div class="muted">Loading your ledger…</div>';show(true);}catch(e){}
+    cur=null;
+    try{buttons();const b=box();if(!b.innerHTML)b.innerHTML='<div class="muted">Loading your ledger…</div>';show(true);}catch(e){}
   }
   function render(start,end){
     try{
-      if(!isStaff()){if($('lgStmt'))show(false);return;}
+      cur=null;
+      if(!isStaff()){buttons();if($('lgStmt'))show(false);return;}
       const r=ledgerRows.find(x=>x.staffId===me.id);
       if(ledgerRows.length>1||(ledgerRows.length&&!r)){show(false);return;}
       box().innerHTML=r?html(r,start,end):'<div class="muted">No ledger entry for this period yet.</div>';
       explainer(r?explain(r,start,end):'');
       show(true);
+      cur=r?{r,start,end}:null;buttons();
       if(r)fillFee(r);
     }catch(e){console.error('[StaffLedger]',e);try{show(false);}catch(_){}}
   }
-  window.StaffLedger={render,loading,monthlyFee};
+  window.StaffLedger={render,loading,monthlyFee,_buildPdf:buildPdf};
 })();
 </script>
 <!-- Bayani Shield training (2026-12-25): bump ?v= when any of these three files change -->
