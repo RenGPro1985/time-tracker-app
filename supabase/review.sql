@@ -86,3 +86,10 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.rate_starts() from public, anon;
 grant execute on function public.rate_starts() to authenticated;
+
+-- 2026-12-25: when a contractor signs the Statement of Work with their new rate, the server adds
+-- that rate to YTD Attendance. rate_ytd_at = done. older_* keeps the rate that would otherwise be
+-- pushed out of the two-rate history (last year's bonus true-up still needs it).
+alter table public.review_participants  add column if not exists rate_ytd_at timestamptz;
+alter table public.ytd_attendance_rates add column if not exists older_monthly_rate numeric;
+alter table public.ytd_attendance_rates add column if not exists older_effective_from date;
