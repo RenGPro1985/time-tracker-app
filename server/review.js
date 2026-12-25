@@ -40,6 +40,28 @@ export function registerReview(ctx) {
     return { count: p.length, per, overall, strengths, improve };
   }
 
+  // ---------- new-rate start date (2026-12-25, Rendy) ----------
+  // Rates start on the first day of a cutoff (5th or 21st, PHT).
+  const checkStart = d => { if (!/^\d{4}-\d{2}-(05|21)$/.test(d || '')) throw bad('The start date must be the first day of a cutoff: the 5th or the 21st.'); if (d < today()) throw bad('The start date cannot be in the past.'); return d; };
+  async function moveWaiting(cycleId, starts_on) {
+    const { error } = await admin.from('review_participants').update({ rate_starts_on: starts_on }).eq('cycle_id', cycleId).not('applied_at', 'is', null).not('rate_starts_on', 'is', null).is('rate_active_at', null);
+    if (error) throw error;
+  }
+  // Switch the roster to the new rate once its start date arrives. Safe to repeat.
+  async function activate(p) {
+    const { data: st, error: e0 } = await admin.from('staff').select('monthly_rate').eq('id', p.staff_id).single(); if (e0) throw e0;
+    if (Number(st.monthly_rate) === Number(p.current_rate)) { const { error } = await admin.from('staff').update({ monthly_rate: Number(p.new_rate) }).eq('id', p.staff_id); if (error) throw error; }
+    else if (Number(st.monthly_rate) !== Number(p.new_rate)) console.warn('review: roster rate was edited by hand, left as is:', p.staff_id);
+    const { error } = await admin.from('review_participants').update({ rate_active_at: new Date().toISOString() }).eq('cycle_id', p.cycle_id).eq('staff_id', p.staff_id).is('rate_active_at', null); if (error) throw error;
+  }
+  async function sweep() {
+    try {
+      const { data, error } = await admin.from('review_participants').select('cycle_id, staff_id, current_rate, new_rate').not('applied_at', 'is', null).is('rate_active_at', null).lte('rate_starts_on', today());
+      if (error) throw error;
+      for (const p of data || []) { try { await activate(p); } catch (e) { console.error('review: rate start', p.staff_id, e.message); } }
+    } catch (e) { console.error('review: rate start sweep', e.message); }
+  }
+
   // ---------------- staff ----------------
   app.get('/api/review/me', async (req, res) => {
     try {
@@ -166,7 +188,8 @@ export function registerReview(ctx) {
         bands: Array.isArray(b.bands) && b.bands.length ? b.bands : DEF_BANDS, weights: b.weights || DEF_WEIGHTS };
       if (!(row.year > 2020)) throw bad('Year is required.');
       if (!(row.self_open <= row.self_due && row.self_due <= row.admin_due && row.admin_due <= row.ack_due)) throw bad('Dates must run in order: open ≤ due ≤ admin ≤ acknowledge.');
-      const { data: ex } = await admin.from('review_cycles').select('id').eq('year', row.year).maybeSingle();
+      const { data: ex } = await admin.from('review_cycles').select('id, fee_effective').eq('year', row.year).maybeSingle();
+      if (!ex || ex.fee_effective !== row.fee_effective) checkStart(row.fee_effective);
       let cycle;
       if (ex) { const { data, error } = await admin.from('review_cycles').update(row).eq('id', ex.id).select().single(); if (error) throw error; cycle = data; }
       else { const { data, error } = await admin.from('review_cycles').insert({ ...row, created_by: caller.id }).select().single(); if (error) throw error; cycle = data; }
@@ -178,6 +201,7 @@ export function registerReview(ctx) {
         const add = list.filter(p => p.staff_id && !has.has(p.staff_id)).map(p => ({ cycle_id: cycle.id, staff_id: p.staff_id, review_type: p.review_type === 'dev' ? 'dev' : 'annual', peers: (p.peers || []).filter(x => x && x !== p.staff_id).slice(0, 5) }));
         if (add.length) { const { error } = await admin.from('review_participants').insert(add); if (error) throw error; }
       }
+      if (ex) await moveWaiting(cycle.id, cycle.fee_effective);
       res.json({ ok: true, cycle });
     } catch (e) { fail(res, e); }
   });
@@ -322,7 +346,19 @@ export function registerReview(ctx) {
     } catch (e) { fail(res, e); }
   });
 
-  // Admin approves one person's new rate → written to the roster (once; never lower).
+  // Setting: which cutoff the new rates start on. Also moves rates already approved but not started.
+  app.post('/api/review/admin/rate-start', async (req, res) => {
+    try {
+      const caller = await requireAdmin(req, res); if (!caller) return;
+      const c = await currentCycle(); if (!c) throw bad('No review cycle.');
+      const d = checkStart(req.body?.starts_on);
+      const { error } = await admin.from('review_cycles').update({ fee_effective: d }).eq('id', c.id); if (error) throw error;
+      await moveWaiting(c.id, d); await sweep();
+      res.json({ ok: true, starts_on: d });
+    } catch (e) { fail(res, e); }
+  });
+
+  // Admin approves one person's new rate. The roster changes on the start date, not now.
   app.post('/api/review/admin/apply', async (req, res) => {
     try {
       const caller = await requireAdmin(req, res); if (!caller) return;
@@ -332,17 +368,35 @@ export function registerReview(ctx) {
       const { data: p } = await admin.from('review_participants').select('staff_id, new_rate, current_rate, finalized_at, applied_at').eq('cycle_id', c.id).eq('staff_id', staff_id).maybeSingle();
       if (!p) throw bad('Not in this cycle.');
       if (!p.finalized_at) throw bad('Finalize the score first.');
-      if (p.applied_at) throw bad('Already applied.');
-      const nr = Number(p.new_rate);
-      const { data: st } = await admin.from('staff').select('monthly_rate').eq('id', staff_id).single();
+      if (p.applied_at) throw bad('Already approved.');
+      const starts_on = checkStart(c.fee_effective), nr = Number(p.new_rate);
+      const { data: st, error: e1 } = await admin.from('staff').select('monthly_rate').eq('id', staff_id).single(); if (e1) throw e1;
       if (!(nr > 0)) throw bad('No new rate to apply.');
-      if (Number(st?.monthly_rate) > nr) throw bad(`The roster rate (${st.monthly_rate}) is already higher than ${nr}. Nothing applied.`);
-      if (Number(st?.monthly_rate) !== nr) { const { error } = await admin.from('staff').update({ monthly_rate: nr }).eq('id', staff_id); if (error) throw error; }
-      const { error: e2 } = await admin.from('review_participants').update({ applied_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('cycle_id', c.id).eq('staff_id', staff_id);
+      if (Number(st.monthly_rate) >= nr) throw bad(`The roster rate (${st.monthly_rate}) is already ${nr} or higher. Nothing approved.`);
+      const now = new Date().toISOString();
+      const { error: e2 } = await admin.from('review_participants').update({ applied_at: now, updated_at: now, rate_starts_on: starts_on, rate_active_at: null, current_rate: Number(st.monthly_rate) }).eq('cycle_id', c.id).eq('staff_id', staff_id);
       if (e2) throw e2;
-      res.json({ ok: true, staff_id, monthly_rate: nr, previous: st?.monthly_rate ?? null });
+      await sweep(); // starts today? switch right away
+      res.json({ ok: true, staff_id, new_rate: nr, starts_on });
     } catch (e) { fail(res, e); }
   });
 
+  // Undo an approval that has not started: back to Final, so the rate can be edited again.
+  app.post('/api/review/admin/unapply', async (req, res) => {
+    try {
+      const caller = await requireAdmin(req, res); if (!caller) return;
+      const c = await currentCycle(); if (!c) throw bad('No review cycle.');
+      const { staff_id } = req.body || {};
+      const { data: p } = await admin.from('review_participants').select('current_rate, applied_at, rate_active_at').eq('cycle_id', c.id).eq('staff_id', staff_id).maybeSingle();
+      if (!p?.applied_at) throw bad('This rate is not approved yet.');
+      const { data: st, error: e1 } = await admin.from('staff').select('monthly_rate').eq('id', staff_id).single(); if (e1) throw e1;
+      if (p.rate_active_at || Number(st.monthly_rate) !== Number(p.current_rate)) throw bad('This rate has already started. Change it in Staff & Clients instead.');
+      const { error } = await admin.from('review_participants').update({ applied_at: null, rate_starts_on: null, updated_at: new Date().toISOString() }).eq('cycle_id', c.id).eq('staff_id', staff_id).is('rate_active_at', null);
+      if (error) throw error;
+      res.json({ ok: true });
+    } catch (e) { fail(res, e); }
+  });
+
+  setInterval(sweep, 30 * 60 * 1000); setTimeout(sweep, 25000);
   return { phaseOf };
 }

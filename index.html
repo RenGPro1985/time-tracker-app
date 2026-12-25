@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-25-b57">
+<meta name="smb-build" content="2026-12-25-b58">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -2747,6 +2747,18 @@ function refreshLedgerPeriods(){const list=periodList('semi');$('lgPeriod').inne
 const ND_PAY_CAP=1250;
 function ndCapApply(raw){const v=Number(raw)||0;return v>ND_PAY_CAP?ND_PAY_CAP:v;}
 function ndAtCap(v){return (Number(v)||0)>=ND_PAY_CAP-0.005;}
+/* New rates from the annual review start on a chosen cutoff [Rendy, 2026-12-25].
+   A cutoff that begins before the start date is always paid at the old rate, even if it is run or
+   marked PAID after the roster has switched. Everyone else keeps using the live roster rate. */
+const RateStart={
+  async load(){const {data,error}=await sb.rpc('rate_starts');
+    if(error){if(error.code==='PGRST202'||error.code==='42883')return {};throw new Error(error.message);}
+    return Object.fromEntries((data||[]).map(r=>[r.staff_id,r]));},
+  at(staff,start,map){const r=map&&map[staff.id];if(!r)return staff;
+    const live=Number(staff.monthly_rate||0),nw=Number(r.new_rate),old=Number(r.old_rate);
+    const rate=start<r.starts_on?((r.active||live===nw)?old:live):(r.active?live:nw);
+    return rate===live?staff:{...staff,monthly_rate:rate};}
+};
 function computeLedgerRowPure(staff,ctx){
   const {clients,ledgerDetailRows,leavesByStaff,extrasByStaff,rulesByField,advanceByStaff,adjustmentsByStaff,paidByStaff,cutoffIso,phase}=ctx;
   const reimbByStaff=ctx.reimbByStaff||{};
@@ -2866,6 +2878,7 @@ async function runLedger(){
      period. Candidates = active staff + inactive staff whose term date is on/after the period
      start (or blank). Inactive candidates are dropped below only if nothing is owed. */
   let people=sortStaffByClientTenure(staffList.filter(s=>(ledgerRosterCandidate(s,start)||(fs&&s.id===fs&&s.role!=='admin'))&&(!fc||s.client_id===fc)&&(!fs||s.id===fs)));
+  try{const rs=await RateStart.load();people=people.map(s=>RateStart.at(s,start,rs));}catch(e){LedgerLoadGuard.fail('New rate start dates',e.message);}
   const ids=people.map(s=>s.id);
   const [ents,shifts]=await Promise.all([fetchEntriesRange(start,end,ids),fetchShiftsRange(start,end,ids)]);
   const sdm=buildShiftDateMap(shifts),nightWins=nightWindowsForRange(start,end);ledgerDetailRows=[];
@@ -6645,6 +6658,7 @@ async function fetchLeaveDaysStrict(startIso, endIso, staffIds) {
    see nor change it. */
 async function computeLedgerRowsForPeriod(peopleSubset, start, end) {
   if (!peopleSubset.length) return [];
+  const rateStarts = await RateStart.load(); peopleSubset = peopleSubset.map(s => RateStart.at(s, start, rateStarts));
   const ids = peopleSubset.map(s => s.id);
   const [ents, shifts] = await Promise.all([
     fetchEntriesRangeStrict(start, end, ids),
@@ -10379,7 +10393,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
       <div><label>Self + peer due</label><input type="date" id="cyDue" value="${y}-12-14"></div>
       <div><label>Admin scoring due</label><input type="date" id="cyAdmin" value="${y}-12-21"></div>
       <div><label>Acknowledge by</label><input type="date" id="cyAck" value="${y}-12-28"></div>
-      <div><label>New fees effective</label><input type="date" id="cyFee" value="${y+1}-01-01"></div>
+      <div><label>New fees effective</label><input type="date" id="cyFee" value="${y+1}-01-05"></div>
       <div><label>6-month rule measured on</label><input type="date" id="cyTen" value="${y}-11-30"></div>
       <div><label>FX for ROI (₱ per $1)</label><input type="number" id="cyFx" value="60" step="0.01"></div></div>
       <div class="bb-sec" style="margin:14px 0 6px">Bands</div>
@@ -10449,7 +10463,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     return `<div class="card"><div class="hdr"><div><h3 style="font-size:15px">🧑‍⚖️ Admin scoring</h3><div class="muted" style="font-size:12.5px">Your ratings count ${Math.round(D.cycle.weights.admin*100)}%+. Self and peer columns fill in as forms are submitted.</div></div>
       <select id="prSel" style="width:auto">${P.map(x=>`<option value="${x.staff_id}" ${x.staff_id===selId?'selected':''}>${esc(nameOf(x.staff_id))} · ${esc(clientOf(x.staff_id))} ${st(x)}</option>`).join('')}</select></div>
       ${p.review_type==='dev'?'<div class="note">Development-only review (under 6 months): scored for feedback, no fee change unless you override.</div>':''}
-      ${locked?`<div class="note">${p.applied_at?'New rate applied to the roster on '+fmtDay(p.applied_at):'Released to '+esc(nameOf(selId).split(' ')[0])+' on '+fmtDay(p.released_at)} — read-only.</div>`:''}${p.rate_manual&&!p.applied_at?`<div class="note">Manual new rate ${php(p.new_rate)} set on Results (${esc(p.override_reason||'')}). Clear it there to go back to the band %.</div>`:''}
+      ${locked?`<div class="note">${p.applied_at?(p.rate_active_at?'New rate started '+fmtDay(p.rate_starts_on):p.rate_starts_on?'New rate approved, starts '+fmtDay(p.rate_starts_on):'New rate applied on '+fmtDay(p.applied_at)):'Released to '+esc(nameOf(selId).split(' ')[0])+' on '+fmtDay(p.released_at)} — read-only.</div>`:''}${p.rate_manual&&!p.applied_at?`<div class="note">Manual new rate ${php(p.new_rate)} set on Results (${esc(p.override_reason||'')}). Clear it there to go back to the band %.</div>`:''}
       <div class="pr-kpis" style="margin:8px 0 12px"><div class="stat"><div class="k">Final score</div><div class="v" style="color:${col}">${sc.ready?sc.total.toFixed(2):'—'}</div></div><div class="stat"><div class="k">Band</div><div class="v" style="color:${col};font-size:20px">${sc.ready?sc.band:'—'}</div></div><div class="stat"><div class="k">Fee change</div><div class="v">${sc.ready?(sc.pct?'+'+sc.pct+'%':'none')+(sc.overridden?' <span class="pr-pill pr-miss">override</span>':''):'—'}</div><div class="muted" style="font-size:12px">${sc.ready&&sc.pct?php(sc.current)+' → '+php(sc.newRate):''}</div></div><div class="stat"><div class="k">ROI after change</div><div class="v" style="color:${R?(R.margin<ROI_FLOOR?'var(--rose)':'var(--teal)'):'var(--muted)'}">${R?R.margin.toFixed(1)+'%':'—'}</div><div class="muted" style="font-size:12px">${R?'max to stay ≥'+ROI_FLOOR+'%: +'+maxP+'%':smbRates?.[selId]?'':'SMB rate missing'}</div></div></div>
       <table><thead><tr><th>Criterion</th><th style="text-align:center">Self</th><th style="text-align:center">Peers (avg)</th><th>Your rating</th></tr></thead><tbody>
       ${CRIT.map(c=>`<tr><td><b>${esc(c.t)}</b></td><td class="mono" style="text-align:center">${p.self?.ratings?.[c.k]??'<span class="muted">—</span>'}</td><td class="mono" style="text-align:center">${c.peer&&p.peer?.count?(p.peer.per?.[c.k]??'—'):'<span class="muted">—</span>'}</td><td>${scaleInputs('ad_'+c.k,adm[c.k],`data-adk="${c.k}" ${locked?'disabled':''}`,true)}</td></tr>`).join('')}</tbody></table>
@@ -10469,6 +10483,14 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
       <div class="row" style="margin-top:8px;gap:10px;flex-wrap:wrap;align-items:center"><span style="display:inline-flex;gap:6px;align-items:center;font-size:13px;white-space:nowrap"><input type="checkbox" id="prOne" style="width:auto" ${oneV?'checked':''} ${locked?'disabled':''}> 1-on-1 done</span>
         ${locked?'':`<button class="btn btn-ghost" id="prSave">Save draft</button><button class="btn btn-gold" id="prFinal">${p.finalized_at?'Update final':'Finalize'}</button>`}<span class="muted" id="prScMsg" style="font-size:12px">${p.finalized_at&&!locked?'Finalized '+fmtDay(p.finalized_at)+' — release it from Results.':''}</span></div></div>`;
   }
+  /* cutoffs (5th / 21st) the new rates can start on: the saved one plus the next six */
+  function startOptions(){const out=[];let p=semiPeriod(todayPH());if(p.start<todayPH())p=semiPeriod(addDays(p.end,1));
+    for(let i=0;i<6;i++){out.push(p);p=semiPeriod(addDays(p.end,1));}return out;}
+  function startSettingHtml(){const cur=D.cycle.fee_effective,opts=startOptions(),ok=opts.some(o=>o.start===cur);
+    return `<div class="note" style="margin-bottom:12px"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:center"><b>New rates start on</b>
+      <select id="prStart" style="width:auto">${ok?'':`<option value="">${fmtDay(cur)} — pick a cutoff</option>`}${opts.map(o=>`<option value="${o.start}" ${o.start===cur?'selected':''}>${fmtDay(o.start)} (cutoff ${fmtDay(o.start)} – ${fmtDay(o.end)}, paid ${fmtDay(payoutCutoffFor(o.end))})</option>`).join('')}</select></div>
+      <div style="font-size:12.5px;margin-top:6px">Rates you approve below wait for this date. Every cutoff before it is paid at the old rate.</div></div>`;}
+  const startOk=()=>startOptions().some(o=>o.start===D.cycle.fee_effective);
   function resultsHtml(){
     const P=D.participants.map(p=>{const sc=scoreFor(p);const R=sc.ready?roi(p.staff_id,sc.newRate):null;const R0=sc.ready?roi(p.staff_id,sc.current):null;return {p,sc,R,R0};});
     const ready=P.filter(x=>x.sc.ready);
@@ -10478,19 +10500,20 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     const outShare=ready.length?(cnt.Outstanding||0)/ready.length:0;
     const relIds=P.filter(x=>x.p.finalized_at&&!x.p.released_at).map(x=>x.p.staff_id);
     const toApply=P.filter(x=>x.p.finalized_at&&!x.p.applied_at&&x.sc.ready&&x.sc.newRate>x.sc.current).length;
-    return `<div class="card"><div class="hdr"><div><h3 style="font-size:15px">💰 Results &amp; contract fee review</h3><div class="muted" style="font-size:12.5px">ROI at FX ₱${D.cycle.fx}. Release sends each finalized result to that contractor (Slack DM). Apply updates the roster rates, which then marks their Statements of Work “Out of date” so you can issue new ones.</div></div>
+    return `<div class="card"><div class="hdr"><div><h3 style="font-size:15px">💰 Results &amp; contract fee review</h3><div class="muted" style="font-size:12.5px">ROI at FX ₱${D.cycle.fx}. Release sends each finalized result to that contractor (Slack DM). Approved rates switch on the start date below, which then marks their Statements of Work “Out of date” so you can issue new ones.</div></div>
       <div class="row" style="gap:8px"><button class="btn btn-gold" id="prRelease" ${relIds.length?'':'disabled'}>Release finalized (${relIds.length})</button></div></div>
       <div class="pr-kpis" style="margin-bottom:10px"><div class="stat"><div class="k">Extra per month</div><div class="v">${php(tot)}</div><div class="muted" style="font-size:12px">${php(tot*12)} / year</div></div><div class="stat"><div class="k">ROI under ${ROI_FLOOR}%</div><div class="v" style="color:${flagged?'var(--rose)':'var(--teal)'}">${flagged}</div></div><div class="stat"><div class="k">Overrides</div><div class="v" style="color:${ovN?'var(--gold)':'var(--ink)'}">${ovN}</div></div><div class="stat"><div class="k">Bands</div><div class="v" style="font-size:13px;line-height:1.5">${Object.entries(cnt).map(([k,v])=>`${esc(k)}: <b>${v}</b>`).join('<br>')||'—'}</div></div></div>
+      ${startSettingHtml()}
       ${outShare>1/3&&ready.length>=6?'<div class="note">More than a third are Outstanding — ratings may be too generous. Consider recalibrating before release.</div>':''}
       <div style="overflow-x:auto"><table><thead><tr><th>Name</th><th style="text-align:right">Score</th><th>Band</th><th style="text-align:right">Change</th><th style="text-align:right">Current</th><th style="text-align:right">New rate (editable)</th><th style="text-align:right">ROI now → after</th><th>Status</th><th></th></tr></thead><tbody>
       ${P.sort((a,b)=>(b.sc.total||0)-(a.sc.total||0)).map(x=>`<tr><td><b>${esc(nameOf(x.p.staff_id))}</b><div class="muted" style="font-size:11px">${esc(clientOf(x.p.staff_id))}</div></td><td class="mono" style="text-align:right">${x.sc.ready?x.sc.total.toFixed(2):'—'}</td><td>${!x.sc.ready?'<span class="muted">not scored</span>':x.p.review_type==='dev'?'<span class="pr-pill pr-dev">Development</span>':`<b style="color:${BAND_COL[x.sc.band]}">${x.sc.band}</b>`}</td>
         <td class="mono" style="text-align:right">${x.sc.ready?(x.sc.pct?'+'+x.sc.pct+'%':'—'):''}${x.sc.overridden?`<div><span class="pr-pill pr-miss" title="${esc(x.p.override_reason||'')}">override · band ${x.sc.bandPct}%</span></div>`:''}</td>
         <td class="mono" style="text-align:right">${x.sc.ready?php(x.sc.current):''}</td><td style="text-align:right;white-space:nowrap">${!x.sc.ready?'':(x.p.finalized_at&&!x.p.applied_at?`<input type="number" step="1" min="${x.sc.current}" value="${x.sc.newRate}" data-newrate="${x.p.staff_id}" data-bandrate="${x.sc.bandRate}" style="width:110px;text-align:right" title="Type an exact new monthly rate">${x.sc.manual?` <a href="#" data-clearrate="${x.p.staff_id}" title="Clear the manual rate">↺</a>`:''}`:`<span class="mono">${php(x.sc.newRate)}</span>`)}${x.sc.manual?'<div><span class="pr-pill pr-miss" title="'+esc(x.p.override_reason||'')+'">manual rate</span></div>':''}</td>
         <td class="mono" style="text-align:right;color:${x.R&&x.R.margin<ROI_FLOOR?'var(--rose)':'inherit'}">${x.R?x.R0.margin.toFixed(1)+'% → '+x.R.margin.toFixed(1)+'%':(x.sc.ready?'<span class="muted">no SMB rate</span>':'')}</td>
-        <td>${x.p.applied_at?'<span class="pill p-work"><span class="dot"></span>Applied '+fmtDay(x.p.applied_at)+'</span>':x.p.released_at?'<span class="pill p-work"><span class="dot"></span>Released</span>':x.p.finalized_at?'<span class="pill p-break"><span class="dot"></span>Final</span>':'<span class="muted">draft</span>'}</td>
-        <td style="text-align:right">${x.p.finalized_at&&!x.p.applied_at&&x.sc.ready&&x.sc.newRate>x.sc.current?`<button class="btn btn-gold" style="padding:4px 10px;white-space:nowrap" data-applyrate="${x.p.staff_id}">APPLY NEW RATE</button>`:''}</td></tr>`).join('')}
+        <td>${x.p.applied_at?(x.p.rate_active_at?'<span class="pill p-work"><span class="dot"></span>Started '+fmtDay(x.p.rate_starts_on)+'</span>':x.p.rate_starts_on?'<span class="pill p-break"><span class="dot"></span>Starts '+fmtDay(x.p.rate_starts_on)+'</span>':'<span class="pill p-break"><span class="dot"></span>Applied '+fmtDay(x.p.applied_at)+'</span>'):x.p.released_at?'<span class="pill p-work"><span class="dot"></span>Released</span>':x.p.finalized_at?'<span class="pill p-break"><span class="dot"></span>Final</span>':'<span class="muted">draft</span>'}</td>
+        <td style="text-align:right">${x.p.finalized_at&&!x.p.applied_at&&x.sc.ready&&x.sc.newRate>x.sc.current?`<button class="btn btn-gold" style="padding:4px 10px;white-space:nowrap" data-applyrate="${x.p.staff_id}" ${startOk()?'':'disabled title="Pick a start date first"'}>APPLY NEW RATE</button>`:x.p.applied_at&&!x.p.rate_active_at&&Number(staffById(x.p.staff_id)?.monthly_rate)===Number(x.p.current_rate)?`<button class="btn btn-ghost" style="padding:4px 10px" data-unapply="${x.p.staff_id}">Undo</button>`:''}</td></tr>`).join('')}
       </tbody></table></div>
-      <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-ghost" id="prCsv">Export CSV</button><span class="muted" style="font-size:12px">New rates change only when you click <b>APPLY NEW RATE</b> on a row. Planned effective date: ${fmtDay(D.cycle.fee_effective)} — apply after the last December payout is marked PAID, since payroll uses the current roster rate. ${toApply} waiting.</span></div>
+      <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-ghost" id="prCsv">Export CSV</button><span class="muted" style="font-size:12px">New rates change only when you click <b>APPLY NEW RATE</b> on a row. ${toApply} not approved yet.</span></div>
       <div class="muted" id="prResMsg" style="font-size:12px;margin-top:6px">${esc(msg)}</div></div>`;
   }
   function acksHtml(){
@@ -10561,10 +10584,14 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     host.querySelectorAll('[data-clearrate]').forEach(a=>a.onclick=async ev=>{ev.preventDefault();try{await call('/api/review/admin/rate',{staff_id:a.dataset.clearrate,new_rate:null});msg='Manual rate cleared.';await loadAdmin();}catch(e){alert(e.message);}});
     host.querySelectorAll('[data-applyrate]').forEach(b=>b.onclick=async()=>{
       const id=b.dataset.applyrate, p=D.participants.find(x=>x.staff_id===id), sc=scoreFor(p);
-      if(!confirm(`APPLY NEW RATE for ${nameOf(id)}?\n\n${php(sc.current)}  →  ${php(sc.newRate)}  (+${sc.pct}%)\n\nThis updates their monthly rate on the roster now. Payroll uses the current roster rate, so only apply after the last December payout is marked PAID. Their Statement of Work will then show as Out of date so you can issue a new one.`))return;
+      if(!confirm(`APPLY NEW RATE for ${nameOf(id)}?\n\n${php(sc.current)}  →  ${php(sc.newRate)}  (+${sc.pct}%)\n\nStarts with the cutoff that begins ${fmtDay(D.cycle.fee_effective)}. Earlier cutoffs stay at ${php(sc.current)}. You can undo this until it starts.`))return;
       b.disabled=true;
-      try{const r=await call('/api/review/admin/apply',{staff_id:id});msg=`Applied: ${nameOf(id)} is now ${php(r.monthly_rate)}.`;if(typeof reloadStaff==='function')await reloadStaff();await loadAdmin();}catch(e){alert(e.message);b.disabled=false;}
+      try{const r=await call('/api/review/admin/apply',{staff_id:id});msg=`Approved: ${nameOf(id)} goes to ${php(r.new_rate)} on ${fmtDay(r.starts_on)}.`;if(typeof reloadStaff==='function')await reloadStaff();await loadAdmin();}catch(e){alert(e.message);b.disabled=false;}
     });
+    host.querySelectorAll('[data-unapply]').forEach(b=>b.onclick=async()=>{b.disabled=true;const id=b.dataset.unapply;
+      try{await call('/api/review/admin/unapply',{staff_id:id});msg=`${nameOf(id)} is back to Final. You can edit the new rate again.`;await loadAdmin();}catch(e){alert(e.message);b.disabled=false;}});
+    if($('prStart')) $('prStart').onchange=async()=>{const v=$('prStart').value;if(!v)return;$('prStart').disabled=true;
+      try{await call('/api/review/admin/rate-start',{starts_on:v});msg=`New rates start ${fmtDay(v)}.`;await loadAdmin();}catch(e){alert(e.message);render();}};
     if($('prCsv')) $('prCsv').onclick=()=>{const rows=[['Name','Client','Review type','Score','Band','Band %','Applied %','Override reason','Current rate','New rate','ROI now %','ROI after %','Finalized','Released','Acknowledged']];
       D.participants.forEach(p=>{const sc=scoreFor(p),R=sc.ready?roi(p.staff_id,sc.newRate):null,R0=sc.ready?roi(p.staff_id,sc.current):null;rows.push([nameOf(p.staff_id),clientOf(p.staff_id),p.review_type,sc.ready?sc.total:'',sc.ready?sc.band:'',sc.ready?sc.bandPct:'',sc.ready?sc.pct:'',p.override_reason||'',sc.ready?sc.current:'',sc.ready?sc.newRate:'',R0?R0.margin:'',R?R.margin:'',p.finalized_at||'',p.released_at||'',p.ack_status||'']);});
       const csv=rows.map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=`service-review-${D.cycle.year}.csv`;a.click();};
