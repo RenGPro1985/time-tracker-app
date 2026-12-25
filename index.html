@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-25-b61">
+<meta name="smb-build" content="2026-12-25-b62">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -3269,19 +3269,25 @@ function showLedgerShiftInspector(staffId,date){
   box.classList.remove('hide');box.innerHTML=`<b>${escapeHtml(r0.name)} — ${escapeHtml(r0.client)} · ${date}</b><br>`+rows.map(r=>`Login <b class="mono">${r.login}</b> · Logout <b class="mono" style="color:${r.logout==='Open'?'var(--rose)':'var(--ink)'}">${r.logout}</b>${r.missingLunch?` · <b style="color:var(--gold)">⚠ No 60min Break logged — ${r.virtualMin} min deducted as unpaid lunch</b>`:''}`).join('<br>')+`<br><span class="muted">Contracted:</span> <b>${reg.toFixed(2)}h</b> · <span class="muted">Extended-Hours Fee Differential:</span> <b style="color:#9B7EDE">${nd.toFixed(2)}h</b> · <span class="muted">Extended-Hours Fee Differential (Pay):</span> <b>₱${premium.toFixed(2)}</b> · <span class="muted">Extended-Hours:</span> <b style="color:#5B8DEF">${ot.toFixed(2)}h</b>`;
   box.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
-function ledgerCsv(){
-  const h=['Staff','Client','Contract Fee (PHP)','Contracted Hours','Extended-Hours Fee Differential (Hrs)','Extended-Hours (Hrs)','Total Contract Fee','Extended-Hours Fee Differential (Pay)','Extended-Hours (Pay)','PCH/PTO Days','PCH/PTO Pay',
+function ledgerCsv(staffFee){
+  const own=staffFee!==undefined;
+  const h=['Staff','Client',...(own?['Monthly Contract Fee (PHP)','Base Contract Fee (PHP)']:['Contract Fee (PHP)']),'Contracted Hours','Extended-Hours Fee Differential (Hrs)','Extended-Hours (Hrs)','Total Contract Fee','Extended-Hours Fee Differential (Pay)','Extended-Hours (Pay)','PCH/PTO Days','PCH/PTO Pay',
     'Completion Bonus','Relationship-Milestone Bonus','Meal/Rice Allowance','Statutory Allowance','Workspace/Facilities Allowance','Scope Differential Fee','Ad Hoc Project Fee','Incentive/Contest Award','Reimbursable Expenses','Other Contracted Fee Items','Sub Total',
     'Fee Advance','Adjustments','Adjustments Subtotal','Net Amount Payable'].concat(['PAID']);
   const extraVal=(r,k)=>r.extras[k]===null?'':r.extras[k].toFixed(2);
-  return[h].concat(ledgerRows.map(r=>[r.name,r.client,r.monthly.toFixed(2),r.regularHrs.toFixed(2),r.nightHrs.toFixed(2),r.otHrs.toFixed(2),r.regularPay.toFixed(2),r.nightPremium.toFixed(2),r.otPay.toFixed(2),String(r.pchPtoDays),r.pchPtoPay.toFixed(2),
+  return[h].concat(ledgerRows.map(r=>[r.name,r.client,...(own?[staffFee]:[]),r.monthly.toFixed(2),r.regularHrs.toFixed(2),r.nightHrs.toFixed(2),r.otHrs.toFixed(2),r.regularPay.toFixed(2),r.nightPremium.toFixed(2),r.otPay.toFixed(2),String(r.pchPtoDays),r.pchPtoPay.toFixed(2),
     extraVal(r,'completion_bonus'),extraVal(r,'relationship_bonus'),extraVal(r,'meal_allowance'),extraVal(r,'statutory_allowance'),extraVal(r,'workspace_allowance'),extraVal(r,'scope_differential'),extraVal(r,'adhoc_project_fee'),extraVal(r,'incentive_award'),extraVal(r,'reimbursable_expenses'),extraVal(r,'other_fee_items'),r.addonSubtotal.toFixed(2),
     extraVal(r,'fee_advance'),extraVal(r,'adjustments'),r.deductionSubtotal.toFixed(2),r.total.toFixed(2)].concat([paidStatusLabel(r)])))
     .map(r=>r.map(csvEscape).join(',')).join('\n');
 }
 function ledgerDetailCsv(){const h=['Shift Date (PHT)','Staff','Client','Login (PHT)','Logout (PHT)','Contracted Hrs','Extended-Hours Fee Differential (Hrs)','Extended-Hours Fee Differential (Pay)','Extended-Hours','Lunch log'];return[h].concat(ledgerDetailRows.map(r=>[r.date,r.name,r.client,r.login,r.logout,(r.regularMin/60).toFixed(2),(r.nightMin/60).toFixed(2),r.nightPremium.toFixed(2),(r.otMin/60).toFixed(2),r.missingLunch?`MISSING - flat ${r.virtualMin} min deducted`:''])).map(r=>r.map(csvEscape).join(',')).join('\n');}
 function downloadLedgerFile(text,name){if(!ledgerRows.length)return alert('Press Run first.');const [start,end]=$('lgPeriod').value.split('|'),blob=new Blob(['\ufeff'+text],{type:'text/csv;charset=utf-8;'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${name}-${start}_${end}.csv`;a.click();URL.revokeObjectURL(a.href);}
-function downloadLedgerCsv(){downloadLedgerFile(ledgerCsv(),'contractor-ledger');}
+/* Staff file only: "Monthly Contract Fee" = full-month potential, same as on screen; "Base Contract Fee" = the rate basis. Admin file unchanged. [2026-12-25] */
+async function downloadLedgerCsv(){
+  if(me.role==='admin'||ledgerRows.length!==1||!window.StaffLedger)return downloadLedgerFile(ledgerCsv(),'contractor-ledger');
+  let fee;try{fee=(await StaffLedger.monthlyFee(ledgerRows[0])).toFixed(2);}catch(e){fee='See Contractor Profile';}
+  downloadLedgerFile(ledgerCsv(fee),'contractor-ledger');
+}
 function downloadLedgerDetailCsv(){downloadLedgerFile(ledgerDetailCsv(),'contractor-ledger-shift-detail');}
 
 /* ============================================================
@@ -17723,12 +17729,15 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
       feeData.catch(()=>{feeData=null;});}
     return feeData;
   }
+  async function monthlyFee(r){
+    const d=await loadFee(),client=clients.find(c=>c.id===me.client_id)||null;
+    return window.ContractFee._compute({...me,monthly_rate:r.monthly},client,d.rules,d.extra,phDate(new Date())).total;
+  }
   let gen=0;
   async function fillFee(r){
     const my=++gen;let html;
     try{
-      const d=await loadFee(),client=clients.find(c=>c.id===me.client_id)||null;
-      html=escapeHtml(peso(window.ContractFee._compute({...me,monthly_rate:r.monthly},client,d.rules,d.extra,phDate(new Date())).total));
+      html=escapeHtml(peso(await monthlyFee(r)));
     }catch(e){html='<span class="muted" style="font-weight:400">Could not load. See your Contractor Profile.</span>';}
     if(my!==gen)return;
     const el=$('lgStmtFee');if(el)el.innerHTML=html;
@@ -17803,7 +17812,7 @@ ${explain(r,start,end)}`;
       if(r)fillFee(r);
     }catch(e){console.error('[StaffLedger]',e);try{show(false);}catch(_){}}
   }
-  window.StaffLedger={render,loading};
+  window.StaffLedger={render,loading,monthlyFee};
 })();
 </script>
 <!-- Bayani Shield training (2026-12-25): bump ?v= when any of these three files change -->
