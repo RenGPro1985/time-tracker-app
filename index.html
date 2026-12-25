@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-25-b65">
+<meta name="smb-build" content="2026-12-25-b66">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -3269,13 +3269,13 @@ function showLedgerShiftInspector(staffId,date){
   box.classList.remove('hide');box.innerHTML=`<b>${escapeHtml(r0.name)} — ${escapeHtml(r0.client)} · ${date}</b><br>`+rows.map(r=>`Login <b class="mono">${r.login}</b> · Logout <b class="mono" style="color:${r.logout==='Open'?'var(--rose)':'var(--ink)'}">${r.logout}</b>${r.missingLunch?` · <b style="color:var(--gold)">⚠ No 60min Break logged — ${r.virtualMin} min deducted as unpaid lunch</b>`:''}`).join('<br>')+`<br><span class="muted">Contracted:</span> <b>${reg.toFixed(2)}h</b> · <span class="muted">Extended-Hours Fee Differential:</span> <b style="color:#9B7EDE">${nd.toFixed(2)}h</b> · <span class="muted">Extended-Hours Fee Differential (Pay):</span> <b>₱${premium.toFixed(2)}</b> · <span class="muted">Extended-Hours:</span> <b style="color:#5B8DEF">${ot.toFixed(2)}h</b>`;
   box.scrollIntoView({behavior:'smooth',block:'nearest'});
 }
-function ledgerCsv(staffFee){
+function ledgerCsv(staffFee,rateOk=true){
   const own=staffFee!==undefined;
   const h=['Staff','Client',...(own?['Monthly Contract Fee (PHP)','Base Contract Fee (PHP)']:['Contract Fee (PHP)']),'Contracted Hours','Extended-Hours Fee Differential (Hrs)','Extended-Hours (Hrs)','Total Contract Fee','Extended-Hours Fee Differential (Pay)','Extended-Hours (Pay)','PCH/PTO Days','PCH/PTO Pay',
     'Completion Bonus','Relationship-Milestone Bonus','Meal/Rice Allowance','Statutory Allowance','Workspace/Facilities Allowance','Scope Differential Fee','Ad Hoc Project Fee','Incentive/Contest Award','Reimbursable Expenses','Other Contracted Fee Items','Sub Total',
     'Fee Advance','Adjustments','Adjustments Subtotal','Net Amount Payable'].concat(['PAID']);
   const extraVal=(r,k)=>r.extras[k]===null?'':r.extras[k].toFixed(2);
-  return[h].concat(ledgerRows.map(r=>[r.name,r.client,...(own?[staffFee]:[]),r.monthly.toFixed(2),r.regularHrs.toFixed(2),r.nightHrs.toFixed(2),r.otHrs.toFixed(2),r.regularPay.toFixed(2),r.nightPremium.toFixed(2),r.otPay.toFixed(2),String(r.pchPtoDays),r.pchPtoPay.toFixed(2),
+  return[h].concat(ledgerRows.map(r=>[r.name,r.client,...(own?[staffFee]:[]),rateOk?r.monthly.toFixed(2):'Not shown (rate changed)',r.regularHrs.toFixed(2),r.nightHrs.toFixed(2),r.otHrs.toFixed(2),r.regularPay.toFixed(2),r.nightPremium.toFixed(2),r.otPay.toFixed(2),String(r.pchPtoDays),r.pchPtoPay.toFixed(2),
     extraVal(r,'completion_bonus'),extraVal(r,'relationship_bonus'),extraVal(r,'meal_allowance'),extraVal(r,'statutory_allowance'),extraVal(r,'workspace_allowance'),extraVal(r,'scope_differential'),extraVal(r,'adhoc_project_fee'),extraVal(r,'incentive_award'),extraVal(r,'reimbursable_expenses'),extraVal(r,'other_fee_items'),r.addonSubtotal.toFixed(2),
     extraVal(r,'fee_advance'),extraVal(r,'adjustments'),r.deductionSubtotal.toFixed(2),r.total.toFixed(2)].concat([paidStatusLabel(r)])))
     .map(r=>r.map(csvEscape).join(',')).join('\n');
@@ -3285,8 +3285,8 @@ function downloadLedgerFile(text,name){if(!ledgerRows.length)return alert('Press
 /* Staff file only: "Monthly Contract Fee" = full-month potential, same as on screen; "Base Contract Fee" = the rate basis. Admin file unchanged. [2026-12-25] */
 async function downloadLedgerCsv(){
   if(me.role==='admin'||ledgerRows.length!==1||!window.StaffLedger)return downloadLedgerFile(ledgerCsv(),'contractor-ledger');
-  let fee;try{fee=(await StaffLedger.monthlyFee(ledgerRows[0])).toFixed(2);}catch(e){fee='See Contractor Profile';}
-  downloadLedgerFile(ledgerCsv(fee),'contractor-ledger');
+  const ok=StaffLedger.rateMatches(ledgerRows[0]);let fee;try{fee=ok?(await StaffLedger.monthlyFee(ledgerRows[0])).toFixed(2):'Not shown (rate changed)';}catch(e){fee='See Contractor Profile';}
+  downloadLedgerFile(ledgerCsv(fee,ok),'contractor-ledger');
 }
 function downloadLedgerDetailCsv(){downloadLedgerFile(ledgerDetailCsv(),'contractor-ledger-shift-detail');}
 
@@ -17690,6 +17690,12 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
 #lgStmt .sl-note{display:block;font-size:11.5px;line-height:15px;font-weight:400;color:var(--muted)}
 #lgStmt .sl-net{flex:1 1 auto;display:flex;flex-wrap:wrap;align-items:center;align-content:center;gap:6px 10px;background:rgba(74,222,128,.09);border:1px solid rgba(74,222,128,.4);border-radius:10px;padding:14px 14px}
 #lgStmt .sl-net .sl-note{width:100%}
+#lgStmt .sl-net.sl-prog{background:rgba(227,166,62,.08);border-color:rgba(227,166,62,.45)}
+#lgStmt .sl-net.sl-prog .mono{color:var(--gold)}
+#lgStmt .sl-hist{width:100%;font-size:12px;line-height:17px;color:#C9CCD6}
+#lgStmt .sl-hist:empty{display:none}
+#lgStmt .sl-hist>div{border-top:1px solid var(--line);padding-top:7px;margin-top:7px}
+#lgStmt .sl-hist b{color:var(--ink);font-family:inherit!important;font-size:12px!important;line-height:17px!important}
 #lgStmt .sl-net b:first-child{font-family:'Space Grotesk',sans-serif;font-size:15px;line-height:20px}
 #lgStmt .sl-net .mono{margin-left:auto;font-size:24px;line-height:30px;color:#4ADE80;font-weight:700}
 #lgExplain{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:0 14px;color:#C9CCD6;font-size:12px;line-height:17px}
@@ -17737,6 +17743,9 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
     box().style.display=on?'':'none';
   }
 
+  /* A PAID period keeps its frozen pay, but the monthly rate and hours are live. When they no longer agree
+     (rate changed since), never explain that pay with today's rate. */
+  const rateMatches=r=>!r.frozen||Math.abs(r.regularHrs*r.rate-r.regularPay)<=1;
   /* Full-month potential: the exact My Contract Fee calculation. Loaded once per login. */
   let feeData=null;
   function loadFee(){
@@ -17753,6 +17762,7 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
   async function fillFee(r){
     const my=++gen;let html;
     try{
+      if(!rateMatches(r))html='<span class="muted" style="font-weight:400">Your rate changed since this payout. See your Contractor Profile.</span>';else
       html=escapeHtml(peso(await monthlyFee(r)));
     }catch(e){html='<span class="muted" style="font-weight:400">Could not load. See your Contractor Profile.</span>';}
     if(my!==gen)return;
@@ -17775,15 +17785,15 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
   }
 
   function explain(r,start,end){
-    const base=peso(r.monthly),hr=peso(r.rate),cap=peso(ND_PAY_CAP);
+    const base=peso(r.monthly),hr=peso(r.rate),cap=peso(ND_PAY_CAP),ok=rateMatches(r);
     return `<summary>How your pay is computed <span>Hourly rate, night differential, PTO, bonuses and deductions</span></summary><ul>
 <li><b>This statement</b> covers work from ${fmtNice(start)} to ${fmtNice(end)}. Payout date: <b>${fmtNice(r.cutoffIso)}</b> (${r.phase==='mid'?'15th payout':'end-of-month payout'}).</li>
 <li><b>Monthly Contract Fee</b> is what you can earn in a full month with every contracted hour worked, including the Completion Bonus. Game wins are extra and not included. The breakdown is in your Contractor Profile.</li>
-<li><b>Your hourly rate</b> comes from your <b>base contract fee of ${base}</b>, not from the Monthly Contract Fee above. ${base} ÷ 22 days ÷ 8 hours = <b>${hr} per hour</b>.</li>
+${ok?`<li><b>Your hourly rate</b> comes from your <b>base contract fee of ${base}</b>, not from the Monthly Contract Fee above. ${base} ÷ 22 days ÷ 8 hours = <b>${hr} per hour</b>.</li>`:`<li><b>Your hourly rate</b> = your base contract fee ÷ 22 days ÷ 8 hours. This period is already paid and locked. Your rate or hours changed after it was paid, so today's rate is not shown here. The amounts above are what you were actually paid.</li>`}
 <li><b>Total Contract Fee</b> = Contracted Hours × your hourly rate. <b>Extended-Hours (Pay)</b> uses the same hourly rate. Amounts use your exact minutes, so they can differ by a few centavos if you multiply the rounded hours.</li>
 <li><b>Extended-Hours Fee Differential</b> (night differential) is an extra 10% of your hourly rate for paid hours worked from 10PM to 6AM PHT. These hours are already part of your worked hours. They are not additional hours. The most you can get is ${cap} per payout.</li>
 <li><b>Your 60min Break</b> does not count as paid time. If your client has an unpaid lunch and you did not log a 60min Break on a night shift, 60 minutes are still deducted and the shift is marked ⚠.</li>
-<li><b>PCH/PTO Pay</b> = your daily rate (${base} ÷ 22 = ${peso(r.monthly/22)}) × approved PCH/PTO days. No hours or night differential are added to these days.</li>
+<li><b>PCH/PTO Pay</b> = your daily rate (${ok?`${base} ÷ 22 = ${peso(r.monthly/22)}`:'base contract fee ÷ 22'}) × approved PCH/PTO days. No hours or night differential are added to these days.</li>
 <li><b>Completion Bonus</b> is paid on the 15th payout only, once the PM approves it. Other bonuses and allowances are normally paid on the end-of-month payout.</li>
 <li><b>Fee Advance</b> is the part of your approved advance that is due this payout. <b>Adjustments</b> are corrections. A minus (−) lowers your pay and a plus (+) adds to it.</li>
 <li><b>Net Amount Payable</b> = Total Contract Fee + Extended-Hours Fee Differential + Extended-Hours + PCH/PTO Pay + Sub Total. The Adjustments Subtotal is then taken off if it shows a minus (−), or added if it shows a plus (+).</li>
@@ -17791,7 +17801,10 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
 </ul>`;
   }
 
+  /* The last night shift of a period ends the next morning, so the period closes at 7 AM PHT after its end date. */
+  const inProgress=(r,end)=>!(r.paid&&r.paid.status==='paid')&&phDate(new Date(Date.now()-7*3600000))<=end;
   function html(r,start,end){
+    const prog=inProgress(r,end);
     const label=paidStatusLabel(r),cls=label==='Paid'?'p-work':label==='Reversed'?'p-bad':'p-off';
     const hp=(a,h,b,p,n)=>`<div class="sl-hp"><span class="sl-l">${a}</span><span class="sl-n mono${Number(h)?'':' sl-z'}">${h}</span><span class="sl-l">${b}${note(n)}</span>${amt(p)}</div>`;
     const F=LEDGER_EXTRA_FIELDS;
@@ -17810,17 +17823,55 @@ ${row('Sub Total',amt(r.addonSubtotal),'','sl-t')}</div>
 <div class="sl-c2"><div class="sl-g">
 ${F.filter(f=>f.group==='deduction').map(f=>row(f.label,ded(Number(r.extras[f.key]||0)),extraNote(r,f.key))).join('')}
 ${row('Adjustments Subtotal',ded(r.deductionSubtotal),'','sl-t')}</div>
-<div class="sl-net"><b>Net Amount Payable</b><span class="pill ${cls}"><span class="dot"></span>${label}</span><span class="mono">${peso(r.total)}</span>${note(`Payout date: ${fmtNice(r.cutoffIso)} (${r.phase==='mid'?'15th payout':'end-of-month payout'})`)}</div></div></div>`;
+<div class="sl-net${prog?' sl-prog':''}"><b>${prog?'Net Amount so far':'Net Amount Payable'}</b><span class="pill ${prog?'p-break':cls}"${prog?' style="background:rgba(227,166,62,.16);color:var(--gold)"':''}><span class="dot"></span>${prog?'In progress':label}</span><span class="mono">${peso(r.total)}</span>${note(`${prog?`Not final yet. This period runs until ${fmtNice(end)}, so this amount changes as you work.<br>`:''}Payout date: ${fmtNice(r.cutoffIso)} (${r.phase==='mid'?'15th payout':'end-of-month payout'})`)}<div class="sl-hist" id="lgStmtHist"></div></div></div></div>`;
+  }
+
+  /* ---------- Own paid history (frozen PAID snapshots): one small read per login ---------- */
+  let hist=null,histFor=null;
+  async function history(needCutoff){
+    if(hist&&histFor===me.id&&(!needCutoff||hist.some(h=>h.cutoff===needCutoff)))return hist;
+    const id=me.id,{data,error}=await sb.from('paid_cutoffs').select('id,cutoff_date,phase,status,snapshot').eq('staff_id',id).eq('status','paid').order('cutoff_date',{ascending:false}).limit(60);
+    if(error)throw new Error(error.message);
+    histFor=id;hist=(data||[]).filter(x=>x.snapshot&&x.snapshot.net_amount_payable!=null).map(x=>fromSnap(x,me.full_name));return hist;
+  }
+  function fromSnap(x,name){
+    const n=x.snapshot,cutoff=String(x.cutoff_date).slice(0,10),end=tsPeriodEndForCutoff(cutoff),v=k=>Number(n[k]||0);
+    return {id:x.id,cutoff,start:semiPeriod(end).start,end,name,cutoffIso:cutoff,phase:payoutPhase(cutoff),regularPay:v('regular_pay'),nightPremium:v('night_premium'),otPay:v('ot_pay'),pchPtoPay:v('pchpto_pay'),
+      extras:n.extras||{fee_advance:v('fee_advance'),adjustments:v('adjustments')},addonSubtotal:v('addon_subtotal'),deductionSubtotal:v('deduction_subtotal'),total:v('net_amount_payable'),noHours:true};
+  }
+  const refOf=(id,cutoff)=>`CL-${cutoff.replace(/-/g,'')}-${String(id).replace(/-/g,'').slice(0,8).toUpperCase()}`;
+  function changeText(r,prev){
+    const d=r.total-prev.total,when=`your last payout (${fmtNice(prev.cutoff)}: ${peso(prev.total)})`;
+    if(Math.abs(d)<0.01)return `Same amount as ${when}.`;
+    const parts=[['Contracted Hours pay',r.regularPay-prev.regularPay],['Night differential',r.nightPremium-prev.nightPremium],['Extended-Hours pay',r.otPay-prev.otPay],['PCH/PTO Pay',r.pchPtoPay-prev.pchPtoPay]]
+      .concat(LEDGER_EXTRA_FIELDS.map(f=>[f.label,(f.group==='deduction'?-1:1)*(Number(r.extras[f.key]||0)-Number(prev.extras[f.key]||0))]))
+      .filter(x=>x[1]*d>0&&Math.abs(x[1])>=0.01).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,2);
+    return `<b>${peso(Math.abs(d))} ${d>0?'higher':'lower'}</b> than ${when}.`+(parts.length?` Main reason: ${parts.map(x=>`${escapeHtml(x[0])} ${x[1]>0?'+':'−'}${peso(Math.abs(x[1]))}`).join(', ')}.`:'');
+  }
+  async function fillHistory(r,end){
+    const my=gen;
+    try{
+      const h=await history(isPaid(r)?r.cutoffIso:null);if(my!==gen)return;
+      const el=$('lgStmtHist');if(!el)return;
+      const prev=h.find(x=>x.cutoff<r.cutoffIso),yr=r.cutoffIso.slice(0,4),ys=h.filter(x=>x.cutoff.slice(0,4)===yr);
+      let out='';
+      if(prev&&!inProgress(r,end))out+=`<div>${changeText(r,prev)}</div>`;
+      if(ys.length)out+=`<div>Total paid to you in ${yr}: <b>${peso(ys.reduce((a,x)=>a+x.total,0))}</b><span class="sl-note">${ys.length} payout${ys.length>1?'s':''} recorded in the portal, ${fmtNice(ys[ys.length-1].cutoff)}${ys.length>1?` to ${fmtNice(ys[0].cutoff)}`:''}. Year End Bonus is not included.</span></div>`;
+      el.innerHTML=out;
+    }catch(e){console.warn('[StaffLedger history]',e.message||e);}
   }
 
   /* ---------- PDF statement for loans etc. PAID periods only; client name is never shown [Rendy, 2026-12-25] ---------- */
   let cur=null,pdfBusy=false;
-  const isPaid=r=>!!(r&&r.paid&&r.paid.status==='paid');
+  function isPaid(r){return !!(r&&r.paid&&r.paid.status==='paid');}
   function buttons(){
     const csv=$('dlLedger'),det=$('dlLedgerDetail'),staff=isStaff();
     let b=$('dlLedgerPdf');
     if(!b){if(!staff)return;b=document.createElement('button');b.id='dlLedgerPdf';b.type='button';b.className='btn btn-gold';b.onclick=downloadPdf;csv.insertAdjacentElement('beforebegin',b);}
     b.classList.toggle('hide',!staff);
+    let m=$('dlLedgerMulti');
+    if(!m){m=document.createElement('button');m.id='dlLedgerMulti';m.type='button';m.className='btn btn-ghost';m.textContent='3 or 6 months PDF';m.title='One PDF with your recent paid periods, for loans and applications';m.onclick=openMulti;b.insertAdjacentElement('afterend',m);}
+    m.classList.toggle('hide',!staff);
     csv.classList.toggle('btn-gold',!staff);csv.classList.toggle('btn-ghost',staff);
     csv.textContent=staff?'Summary CSV':'Download Summary CSV';det.textContent=staff?'Shift Detail CSV':'Download Shift Detail CSV';
     const ok=!!cur&&isPaid(cur.r);
@@ -17828,47 +17879,147 @@ ${row('Adjustments Subtotal',ded(r.deductionSubtotal),'','sl-t')}</div>
     b.textContent=pdfBusy?'Preparing PDF…':ok||!cur?'Download PDF':'PDF available once paid';
     b.title=ok?'Download this paid period as a PDF statement':'The PDF is available only for periods marked Paid, because those amounts are final.';
   }
-  function buildPdf(J,r,start,end,potential){
-    const doc=new J({unit:'pt',format:'a4'}),W=doc.internal.pageSize.getWidth(),H=doc.internal.pageSize.getHeight(),L=45,R=W-45;
-    const A=civPdfAscii,navy=[31,58,95],ink=[27,34,48],grey=[74,82,96],p2=v=>num(zero(v)?0:v);
-    const set=(sz,bold,c)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(sz);doc.setTextColor(...(c||ink));};
-    doc.setProperties({title:'Contractor Ledger Statement',author:'SMB Virtual Staffing LLC'});
-    set(14,true,navy);doc.text('SMB Virtual Staffing LLC',L,52);
-    set(9,false,grey);doc.text('303 Perimeter Center North, Ste. 300, Atlanta, GA 30346',L,66);doc.text('678-944-9791 | smbvirtualstaffing.com',L,78);
-    set(14,true);doc.text('Contractor Ledger Statement',R,52,{align:'right'});
-    set(9,false,grey);doc.text('Generated '+new Date().toLocaleString('en-US',{timeZone:'Asia/Manila',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}).replace(/\u202f/g,' ')+' PHT',R,66,{align:'right'});
-    doc.setDrawColor(...navy);doc.setLineWidth(1.5);doc.line(L,88,R,88);
-    /* Paid pay is frozen but the monthly rate is not. If they no longer agree (an old rate), leave the monthly figures out rather than print a wrong one. */
-    const rateOk=Math.abs(r.regularHrs*r.rate-r.regularPay)<=1;
-    const info=[['Contractor',A(r.name)],['Service period',`${fmtNice(start)} to ${fmtNice(end)}`],['Client','SMB Virtual Staffing LLC'],['Payout date',`${fmtNice(r.cutoffIso)} (${r.phase==='mid'?'15th':'end of month'})`]];
+  const NAVY=[31,58,95],INK=[27,34,48],GREY=[74,82,96],PL=45;
+  const sty=(doc,sz,bold,c)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(sz);doc.setTextColor(...(c||INK));};
+  const p2=v=>num(zero(v)?0:v),sg=v=>zero(v)?'0.00':(v>0?'-':'+')+num(Math.abs(v));
+  function pdfNew(J,title){const doc=new J({unit:'pt',format:'a4'});doc.setProperties({title,author:'SMB Virtual Staffing LLC'});return doc;}
+  function pdfHead(doc,title,sub){
+    const R=doc.internal.pageSize.getWidth()-PL;
+    sty(doc,14,true,NAVY);doc.text('SMB Virtual Staffing LLC',PL,52);
+    sty(doc,9,false,GREY);doc.text('303 Perimeter Center North, Ste. 300, Atlanta, GA 30346',PL,66);doc.text('678-944-9791 | smbvirtualstaffing.com',PL,78);
+    sty(doc,14,true);doc.text(title,R,52,{align:'right'});
+    sty(doc,9,false,GREY);doc.text('Generated '+new Date().toLocaleString('en-US',{timeZone:'Asia/Manila',month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}).replace(/\u202f/g,' ')+' PHT',R,66,{align:'right'});
+    if(sub)doc.text(sub,R,78,{align:'right'});
+    doc.setDrawColor(...NAVY);doc.setLineWidth(1.5);doc.line(PL,88,R,88);
+  }
+  function pdfFoot(doc,verify){
+    const R=doc.internal.pageSize.getWidth()-PL,H=doc.internal.pageSize.getHeight();
+    doc.setDrawColor(195,201,211);doc.setLineWidth(0.8);doc.line(PL,H-62,R,H-62);
+    sty(doc,9,false,GREY);doc.text('This statement is for services rendered as an independent contractor. It is not a payslip or a certificate of employment.',PL,H-48);
+    doc.text(verify,PL,H-36);
+  }
+  function pdfInfo(doc,info,y){
+    const R=doc.internal.pageSize.getWidth()-PL;
+    info.forEach(([k,v],i)=>{const x=i%2?PL+(R-PL)/2:PL;sty(doc,8.5,false,GREY);doc.text(k,x,y);sty(doc,11,true);doc.text(civPdfAscii(v),x,y+13);if(i%2||i===info.length-1)y+=32;});
+    return y;
+  }
+  function pdfTable(doc,y,head,body,foot,cols,size){
+    doc.autoTable({startY:y,margin:{left:PL,right:PL,bottom:74},head:[head],body,foot:foot?[foot]:undefined,showFoot:'lastPage',theme:'plain',
+      styles:{font:'helvetica',fontSize:size||10,cellPadding:{top:3.2,bottom:3.2,left:6,right:6},textColor:INK,lineColor:[213,217,224],lineWidth:{bottom:0.6}},
+      headStyles:{fillColor:NAVY,textColor:[255,255,255],fontStyle:'bold',lineWidth:0},footStyles:{fontStyle:'bold',lineColor:NAVY,lineWidth:{top:1}},
+      columnStyles:cols||{1:{cellWidth:120}},didParseCell:d=>{if(d.column.index>0)d.cell.styles.halign='right';}});
+    return doc.lastAutoTable.finalY+12;
+  }
+  function pdfPage(doc,r,start,end,ref,potential){
+    const R=doc.internal.pageSize.getWidth()-PL;
+    pdfHead(doc,'Contractor Ledger Statement','Reference '+ref);
+    /* Paid pay is frozen but the monthly rate is not. If they no longer agree, leave the monthly figures out rather than print a wrong one. */
+    const rateOk=!r.noHours&&rateMatches(r);
+    const info=[['Contractor',r.name],['Service period',`${fmtNice(start)} to ${fmtNice(end)}`],['Client','SMB Virtual Staffing LLC'],['Payout date',`${fmtNice(r.cutoffIso)} (${r.phase==='mid'?'15th':'end of month'})`]];
     if(rateOk)info.push(['Base contract fee per month','PHP '+num(r.monthly)]);
-    const showPot=rateOk&&potential!==null;if(showPot)info.push(['Full-month potential*','PHP '+num(potential)]);
-    let y=106;
-    info.forEach(([k,v],i)=>{const x=i%2?L+(R-L)/2:L;set(8.5,false,grey);doc.text(k,x,y);set(11,true);doc.text(A(v),x,y+13);if(i%2||i===info.length-1)y+=32;});
-    const table=(head,body,foot)=>{doc.autoTable({startY:y,margin:{left:L,right:45},head:[head],body,foot:foot?[foot]:undefined,theme:'plain',
-      styles:{font:'helvetica',fontSize:10,cellPadding:{top:3.2,bottom:3.2,left:6,right:6},textColor:ink,lineColor:[213,217,224],lineWidth:{bottom:0.6}},
-      headStyles:{fillColor:navy,textColor:[255,255,255],fontStyle:'bold',lineWidth:0},footStyles:{fontStyle:'bold',lineColor:navy,lineWidth:{top:1}},
-      columnStyles:head.length===3?{1:{cellWidth:100},2:{cellWidth:120}}:{1:{cellWidth:120}},
-      didParseCell:d=>{if(d.column.index>0)d.cell.styles.halign='right';}});y=doc.lastAutoTable.finalY+12;};
-    table(['Services rendered','Hours / days','Amount (PHP)'],[
-      ['Total Contract Fee (Contracted Hours)',r.regularHrs.toFixed(2)+' hrs',p2(r.regularPay)],
-      ['Extended-Hours Fee Differential',r.nightHrs.toFixed(2)+' hrs',p2(r.nightPremium)],
-      ['Extended-Hours',r.otHrs.toFixed(2)+' hrs',p2(r.otPay)],
-      ['PCH/PTO',r.pchPtoDays+(r.pchPtoDays===1?' day':' days'),p2(r.pchPtoPay)]]);
-    const F=LEDGER_EXTRA_FIELDS,sg=v=>zero(v)?'0.00':(v>0?'-':'+')+num(Math.abs(v));
-    table(['Bonuses, allowances and reimbursements','Amount (PHP)'],F.filter(f=>f.group==='addon').map(f=>[f.label,p2(r.extras[f.key])]),['Sub Total',p2(r.addonSubtotal)]);
-    table(['Deductions and adjustments','Amount (PHP)'],F.filter(f=>f.group==='deduction').map(f=>[f.label,sg(Number(r.extras[f.key]||0))]),['Adjustments Subtotal',sg(r.deductionSubtotal)]);
-    doc.setDrawColor(...navy);doc.setLineWidth(1.5);doc.rect(L,y,R-L,36);
-    set(13,true);doc.text('Net Amount Payable',L+10,y+23);
-    const bx=L+10+doc.getTextWidth('Net Amount Payable')+12;
-    doc.setDrawColor(22,101,52);doc.setLineWidth(1);doc.rect(bx,y+11,38,15);set(9,true,[22,101,52]);doc.text('PAID',bx+19,y+21.7,{align:'center'});
-    set(16,true);doc.text('PHP '+num(r.total),R-10,y+24,{align:'right'});
+    const showPot=rateOk&&potential!=null;if(showPot)info.push(['Full-month potential*','PHP '+num(potential)]);
+    let y=pdfInfo(doc,info,106);
+    const sv=[['Total Contract Fee (Contracted Hours)',r.regularPay,x=>x.regularHrs.toFixed(2)+' hrs'],['Extended-Hours Fee Differential',r.nightPremium,x=>x.nightHrs.toFixed(2)+' hrs'],['Extended-Hours',r.otPay,x=>x.otHrs.toFixed(2)+' hrs'],['PCH/PTO',r.pchPtoPay,x=>x.pchPtoDays+(x.pchPtoDays===1?' day':' days')]];
+    y=r.noHours?pdfTable(doc,y,['Services rendered','Amount (PHP)'],sv.map(x=>[x[0],p2(x[1])]))
+      :pdfTable(doc,y,['Services rendered','Hours / days','Amount (PHP)'],sv.map(x=>[x[0],x[2](r),p2(x[1])]),null,{1:{cellWidth:100},2:{cellWidth:120}});
+    const F=LEDGER_EXTRA_FIELDS;
+    y=pdfTable(doc,y,['Bonuses, allowances and reimbursements','Amount (PHP)'],F.filter(f=>f.group==='addon').map(f=>[f.label,p2(r.extras[f.key])]),['Sub Total',p2(r.addonSubtotal)]);
+    y=pdfTable(doc,y,['Deductions and adjustments','Amount (PHP)'],F.filter(f=>f.group==='deduction').map(f=>[f.label,sg(Number(r.extras[f.key]||0))]),['Adjustments Subtotal',sg(r.deductionSubtotal)]);
+    doc.setDrawColor(...NAVY);doc.setLineWidth(1.5);doc.rect(PL,y,R-PL,36);
+    sty(doc,13,true);doc.text('Net Amount Payable',PL+10,y+23);
+    const bx=PL+10+doc.getTextWidth('Net Amount Payable')+12;
+    doc.setDrawColor(22,101,52);doc.setLineWidth(1);doc.rect(bx,y+11,38,15);sty(doc,9,true,[22,101,52]);doc.text('PAID',bx+19,y+21.7,{align:'center'});
+    sty(doc,16,true);doc.text('PHP '+num(r.total),R-10,y+24,{align:'right'});
     y+=52;
-    if(showPot){set(9,false,grey);doc.text(doc.splitTextToSize('*What a full standard month can earn with every contracted hour worked and all monthly items earned. It is not a guaranteed amount.',R-L),L,y);}
-    doc.setDrawColor(195,201,211);doc.setLineWidth(0.8);doc.line(L,H-62,R,H-62);
-    set(9,false,grey);doc.text('This statement is for services rendered as an independent contractor. It is not a payslip or a certificate of employment.',L,H-48);
-    doc.text("To verify this statement, email rendy@smb-vs.com with the contractor's name and service period.",L,H-36);
+    if(showPot){sty(doc,9,false,GREY);doc.text(doc.splitTextToSize('*What a full standard month can earn with every contracted hour worked and all monthly items earned. It is not a guaranteed amount.',R-PL),PL,y);}
+    pdfFoot(doc,`To verify this statement, email rendy@smb-vs.com with reference ${ref}.`);
+  }
+  function buildPdf(J,r,start,end,potential){const doc=pdfNew(J,'Contractor Ledger Statement');pdfPage(doc,r,start,end,refOf(r.paid.id,r.cutoffIso),potential);return doc;}
+
+  /* ---------- 3 or 6 months in one PDF, built only from frozen PAID records ---------- */
+  const half=c=>Number(c.slice(0,4))*24+(Number(c.slice(5,7))-1)*2+(c.slice(8,10)==='15'?0:1);
+  function pickMonths(h,months){
+    if(!h.length)return null;
+    const last=half(h[0].cutoff),rows=h.filter(x=>half(x.cutoff)>last-months*2).sort((a,b)=>a.cutoff.localeCompare(b.cutoff));
+    const span=last-half(rows[0].cutoff)+1,total=rows.reduce((a,x)=>a+x.total,0);
+    return {rows,span,missing:span-rows.length,total,avg:total/(span/2)};
+  }
+  const mo=span=>{const n=span/2;return `${Number.isInteger(n)?n:n.toFixed(1)} month${n===1?'':'s'}`;};
+  function buildMulti(J,name,sel){
+    const doc=pdfNew(J,'Contractor Earnings Summary'),R=doc.internal.pageSize.getWidth()-PL,f=sel.rows[0],l=sel.rows[sel.rows.length-1];
+    pdfHead(doc,'Contractor Earnings Summary');
+    let y=pdfInfo(doc,[['Contractor',name],['Services covered',`${fmtNice(f.start)} to ${fmtNice(l.end)}`],['Client','SMB Virtual Staffing LLC'],['Payouts included',`${sel.rows.length} (${mo(sel.span)})`],['Total paid','PHP '+num(sel.total)],['Average per month','PHP '+num(sel.avg)]],106);
+    y=pdfTable(doc,y,['Service period','Payout date','Before adjustments','Adjustments','Net paid (PHP)','Reference'],
+      sel.rows.map(x=>[`${fmtNice(x.start)} - ${fmtNice(x.end)}`,fmtNice(x.cutoff),p2(x.total+x.deductionSubtotal),sg(x.deductionSubtotal),p2(x.total),refOf(x.id,x.cutoff)]),
+      ['Total','',p2(sel.rows.reduce((a,x)=>a+x.total+x.deductionSubtotal,0)),sg(sel.rows.reduce((a,x)=>a+x.deductionSubtotal,0)),p2(sel.total),''],{1:{cellWidth:66},2:{cellWidth:76},3:{cellWidth:66},4:{cellWidth:70},5:{cellWidth:112}},8.5);
+    sty(doc,9,false,GREY);
+    const notes=[`Average per month = total paid divided by ${mo(sel.span)}. Two payouts make one month.`,'Amounts are what was actually paid, including bonuses, allowances and approved reimbursements, after fee advances and adjustments. Year End Bonus is not included.'];
+    if(sel.missing)notes.push(`${sel.missing} payout date${sel.missing>1?'s':''} in this range ${sel.missing>1?'have':'has'} no paid record and ${sel.missing>1?'are':'is'} counted as zero in the average.`);
+    notes.push('A detailed statement for each payout follows.');
+    notes.forEach(t=>{const w=doc.splitTextToSize(t,R-PL);doc.text(w,PL,y+4);y+=w.length*11+3;});
+    pdfFoot(doc,'To verify, email rendy@smb-vs.com with the reference number of any payout listed above.');
+    sel.rows.forEach(x=>{doc.addPage();pdfPage(doc,x,x.start,x.end,refOf(x.id,x.cutoff),null);});
+    const n=doc.getNumberOfPages(),H=doc.internal.pageSize.getHeight();
+    for(let i=1;i<=n;i++){doc.setPage(i);sty(doc,9,false,GREY);doc.text(`Page ${i} of ${n}`,R,H-22,{align:'right'});}
     return doc;
+  }
+  const fileName=n=>civPdfAscii(n).trim().replace(/[^A-Za-z0-9\u00C0-\u00FF]+/g,'-');
+  function modal(title,body){
+    const ov=document.createElement('div');ov.style.cssText='display:flex;position:fixed;inset:0;background:rgba(6,8,12,.72);z-index:80;align-items:center;justify-content:center;padding:20px';
+    ov.innerHTML=`<div class="card" role="dialog" aria-modal="true" aria-label="${title}" style="width:100%;max-width:480px;max-height:90vh;overflow-y:auto"><div class="hdr"><h3 style="font-size:16px">${title}</h3><button class="btn btn-ghost" data-x>✕ Close</button></div>${body}</div>`;
+    const back=document.activeElement,close=()=>{ov.remove();back?.focus?.();};
+    ov.querySelector('[data-x]').onclick=close;ov.onclick=e=>{if(e.target===ov)close();};ov.onkeydown=e=>{if(e.key==='Escape')close();};
+    document.body.appendChild(ov);ov.querySelector('[data-x]').focus();return {ov,close};
+  }
+  async function openMulti(){
+    const {ov,close}=modal('PDF of several paid periods','<div data-b class="muted">Loading your paid periods…</div>'),b=ov.querySelector('[data-b]');
+    try{
+      hist=null;const h=await history();
+      if(!h.length){b.textContent='You have no paid periods in the portal yet. This opens after your first payout is marked Paid.';return;}
+      const opts=[3,6].map(m=>[m,pickMonths(h,m)]);
+      b.classList.remove('muted');
+      b.innerHTML=`<p style="margin:0 0 12px;font-size:13px;line-height:19px">One file for loans or applications: a summary page with your total and monthly average, then one page for each payout. Only paid periods are included, and your client's name is not shown.</p>`
+        +opts.map(([m,x])=>`<button class="btn btn-gold" data-m="${m}" style="width:100%;margin-bottom:8px;padding:11px">Last ${m} months · ${x.rows.length} payout${x.rows.length>1?'s':''}</button>`).join('')
+        +(opts[1][1].span<12?`<div class="muted" style="font-size:12px;line-height:17px">The portal has ${mo(opts[1][1].span)} of your paid records so far.</div>`:'')+'<div data-msg style="font-size:12px;margin-top:6px;color:var(--rose)"></div>';
+      b.querySelectorAll('[data-m]').forEach(btn=>btn.onclick=async()=>{
+        const all=b.querySelectorAll('[data-m]'),t=btn.textContent;all.forEach(z=>z.disabled=true);btn.textContent='Preparing PDF…';
+        try{const J=await civPdfLibs(),sel=pickMonths(h,Number(btn.dataset.m)),l=sel.rows[sel.rows.length-1];
+          buildMulti(J,me.full_name,sel).save(`Contractor-Earnings_${fileName(me.full_name)}_${sel.rows[0].start}_${l.end}.pdf`);close();}
+        catch(e){console.error('[StaffLedger PDF]',e);b.querySelector('[data-msg]').textContent='Could not create the PDF. Check your internet and try again.';all.forEach(z=>z.disabled=false);btn.textContent=t;}
+      });
+    }catch(e){b.textContent='Could not load your paid periods. Check your internet and try again.';}
+  }
+
+  /* ---------- Admin: check a PDF reference against the PAID record ---------- */
+  function adminButton(){
+    let v=$('lgVerifyPdf');const admin=!!me&&me.role==='admin';
+    if(!v){if(!admin)return;v=document.createElement('button');v.id='lgVerifyPdf';v.type='button';v.className='btn btn-ghost';v.textContent='🔎 Verify PDF';v.title='Check the reference number on a staff PDF';v.onclick=openVerify;$('dlLedgerDetail').insertAdjacentElement('afterend',v);}
+    v.classList.toggle('hide',!admin);
+  }
+  async function verify(raw){
+    const m=/^CL-?(\d{4})(\d{2})(\d{2})-?([0-9A-F]{8})$/.exec(String(raw||'').toUpperCase().replace(/\s+/g,''));
+    if(!m)return {bad:true};
+    const cutoff=`${m[1]}-${m[2]}-${m[3]}`;
+    if(isNaN(Date.parse(cutoff))||new Date(cutoff+'T00:00:00Z').toISOString().slice(0,10)!==cutoff)return {bad:true};
+    const {data,error}=await sb.from('paid_cutoffs').select('id,staff_id,cutoff_date,phase,status,snapshot,confirmed_at').eq('cutoff_date',cutoff).range(0,999);
+    if(error)throw new Error(error.message);
+    const hit=(data||[]).filter(x=>x.id.replace(/-/g,'').slice(0,8).toUpperCase()===m[4]);
+    return hit.length===1?{row:hit[0]}:{none:true};
+  }
+  function openVerify(){
+    const {ov}=modal('Verify a staff PDF',`<label for="lgVref" style="display:block;font-size:13px;margin-bottom:6px">Reference number on the PDF</label><div class="row" style="gap:8px"><input id="lgVref" placeholder="CL-20261215-1A2B3C4D" autocomplete="off" style="flex:1"><button class="btn btn-gold" data-go>Check</button></div><div data-r aria-live="polite" style="margin-top:14px;font-size:13px;line-height:20px"></div>`);
+    const inp=ov.querySelector('#lgVref'),out=ov.querySelector('[data-r]');inp.focus();
+    const go=async()=>{
+      out.textContent='Checking…';
+      try{
+        const v=await verify(inp.value);
+        if(v.bad){out.textContent='That is not a complete reference. It looks like CL-20261215-1A2B3C4D.';return;}
+        if(v.none){out.innerHTML='<b style="color:var(--rose)">✗ No match.</b> No paid record has this reference. Check for typos. If it is typed correctly, do not confirm the PDF.';return;}
+        const x=v.row,st=staffList.find(z=>z.id===x.staff_id),h=fromSnap({...x,snapshot:x.snapshot||{}},st?st.full_name:'Unknown staff'),ok=x.status==='paid';
+        out.innerHTML=`<b style="color:${ok?'var(--teal)':'var(--rose)'}">${ok?'✓ Genuine reference. Compare these with the PDF:':'⚠ This payout was REVERSED. Do not confirm it as paid.'}</b><table style="margin-top:8px"><tbody>${[['Contractor',h.name],['Service period',`${fmtNice(h.start)} to ${fmtNice(h.end)}`],['Payout date',fmtNice(h.cutoff)],['Net amount',peso(h.total)],['Marked paid',x.confirmed_at?fmtNice(phDate(new Date(x.confirmed_at))):'—']].map(([k,t])=>`<tr><td class="muted">${k}</td><td><b>${escapeHtml(t)}</b></td></tr>`).join('')}</tbody></table>`;
+      }catch(e){out.textContent='Could not check right now: '+e.message;}
+    };
+    ov.querySelector('[data-go]').onclick=go;inp.onkeydown=e=>{if(e.key==='Enter')go();};
   }
   async function downloadPdf(){
     const c=cur;if(pdfBusy||!c||!isPaid(c.r))return;
@@ -17876,7 +18027,7 @@ ${row('Adjustments Subtotal',ded(r.deductionSubtotal),'','sl-t')}</div>
     pdfBusy=true;buttons();
     try{
       const J=await civPdfLibs();let pot=null;try{pot=await monthlyFee(c.r);}catch(e){}
-      buildPdf(J,c.r,c.start,c.end,pot).save(`Contractor-Ledger_${civPdfAscii(c.r.name).trim().replace(/[^A-Za-z0-9\u00C0-\u00FF]+/g,'-')}_${c.start}_${c.end}.pdf`);
+      buildPdf(J,c.r,c.start,c.end,pot).save(`Contractor-Ledger_${fileName(c.r.name)}_${c.start}_${c.end}.pdf`);
     }catch(e){alert('Could not create the PDF. Check your internet and try again.');console.error('[StaffLedger PDF]',e);}
     pdfBusy=false;buttons();
   }
@@ -17888,7 +18039,7 @@ ${row('Adjustments Subtotal',ded(r.deductionSubtotal),'','sl-t')}</div>
   }
   function render(start,end){
     try{
-      cur=null;
+      cur=null;adminButton();
       if(!isStaff()){buttons();if($('lgStmt'))show(false);return;}
       const r=ledgerRows.find(x=>x.staffId===me.id);
       if(ledgerRows.length>1||(ledgerRows.length&&!r)){show(false);return;}
@@ -17896,10 +18047,10 @@ ${row('Adjustments Subtotal',ded(r.deductionSubtotal),'','sl-t')}</div>
       explainer(r?explain(r,start,end):'');
       show(true);
       cur=r?{r,start,end}:null;buttons();
-      if(r)fillFee(r);
+      if(r){fillFee(r);fillHistory(r,end);}
     }catch(e){console.error('[StaffLedger]',e);try{show(false);}catch(_){}}
   }
-  window.StaffLedger={render,loading,monthlyFee,_buildPdf:buildPdf};
+  window.StaffLedger={render,loading,monthlyFee,rateMatches,_buildPdf:buildPdf,_multi:{fromSnap,pickMonths,buildMulti,refOf},_verify:verify};
 })();
 </script>
 <!-- Bayani Shield training (2026-12-25): bump ?v= when any of these three files change -->
