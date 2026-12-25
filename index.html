@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-25-b63">
+<meta name="smb-build" content="2026-12-25-b64">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -17687,13 +17687,15 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
 #lgStmt .sl-net{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;background:rgba(74,222,128,.09);border:1px solid rgba(74,222,128,.4);border-radius:10px;padding:8px 12px}
 #lgStmt .sl-net b:first-child{font-family:'Space Grotesk',sans-serif;font-size:15px;line-height:20px}
 #lgStmt .sl-net .mono{margin-left:auto;font-size:19px;line-height:24px;color:#4ADE80;font-weight:700}
-#lgStmt .sl-x{border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:#C9CCD6;font-size:12px;line-height:17px}
-#lgStmt .sl-x h4{margin:0 0 6px;font-size:13px;color:var(--ink)}
-#lgStmt .sl-x ul{margin:0;padding-left:16px;columns:2;column-gap:28px}
-#lgStmt .sl-x li{break-inside:avoid;margin-bottom:5px}
-#lgStmt .sl-x b{color:var(--ink)}
+#lgExplain{margin-top:12px;border:1px solid var(--line);border-radius:12px;padding:0 14px;color:#C9CCD6;font-size:12px;line-height:17px}
+#lgExplain summary{cursor:pointer;padding:12px 0;font-size:13px;font-weight:700;color:var(--gold)}
+#lgExplain summary span{font-weight:400;font-size:12px;color:var(--muted);margin-left:6px}
+#lgExplain summary:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:6px}
+#lgExplain ul{margin:0;padding:0 0 10px 16px;columns:2;column-gap:28px}
+#lgExplain li{break-inside:avoid;margin-bottom:5px}
+#lgExplain b{color:var(--ink)}
 @media(max-width:820px){
-#lgStmt .sl-x ul{columns:1}
+#lgExplain ul{columns:1}
 #lgStmt .sl-hp{grid-template-columns:minmax(0,1fr) 112px;gap:4px 12px}
 #lgStmt .sl-hp>span:nth-child(3){padding-left:0}
 #lgStmt .sl-m{flex-basis:112px}
@@ -17717,7 +17719,14 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
     b=document.createElement('div');b.id='lgStmt';b.style.display='none';
     wrap.insertAdjacentElement('afterend',b);return b;
   }
+  /* Collapsible explainer, below the shift-by-shift detail. Stays open/closed when the period changes. */
+  function explainer(content){
+    let d=$('lgExplain');
+    if(!d){if(!content)return;d=document.createElement('details');d.id='lgExplain';$('ledgerDetailTable').closest('.card').insertAdjacentElement('afterend',d);}
+    d.innerHTML=content||'';d.style.display=content?'':'none';
+  }
   function show(on){
+    if(!on)explainer('');
     const wrap=$('ledgerTable').closest('.sticky-scroll'),top=$('lgTotBox').parentElement;
     wrap.style.display=on?'none':'';top.style.display=on?'none':'';
     box().style.display=on?'':'none';
@@ -17762,7 +17771,7 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
 
   function explain(r,start,end){
     const base=peso(r.monthly),hr=peso(r.rate),cap=peso(ND_PAY_CAP);
-    return `<div class="sl-x"><h4>How your pay is computed</h4><ul>
+    return `<summary>How your pay is computed <span>Hourly rate, night differential, PTO, bonuses and deductions</span></summary><ul>
 <li><b>This statement</b> covers work from ${fmtNice(start)} to ${fmtNice(end)}. Payout date: <b>${fmtNice(r.cutoffIso)}</b> (${r.phase==='mid'?'15th payout':'end-of-month payout'}).</li>
 <li><b>Monthly Contract Fee</b> is what you can earn in a full month with every contracted hour worked, including the Completion Bonus. Game wins are extra and not included. The breakdown is in your Contractor Profile.</li>
 <li><b>Your hourly rate</b> comes from your <b>base contract fee of ${base}</b>, not from the Monthly Contract Fee above. ${base} ÷ 22 days ÷ 8 hours = <b>${hr} per hour</b>.</li>
@@ -17774,7 +17783,7 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
 <li><b>Fee Advance</b> is the part of your approved advance that is due this payout. <b>Adjustments</b> are corrections. A minus (−) lowers your pay and a plus (+) adds to it.</li>
 <li><b>Net Amount Payable</b> = Total Contract Fee + Extended-Hours Fee Differential + Extended-Hours + PCH/PTO Pay + Sub Total. The Adjustments Subtotal is then taken off if it shows a minus (−), or added if it shows a plus (+).</li>
 <li>A dash (–) means there is no amount for that item this payout. If something looks wrong, tell your PM before the payout date.</li>
-</ul></div>`;
+</ul>`;
   }
 
   function html(r,start,end){
@@ -17796,8 +17805,7 @@ ${row('Sub Total',amt(r.addonSubtotal),'','sl-t')}</div>
 <div class="sl-g">
 ${F.filter(f=>f.group==='deduction').map(f=>row(f.label,ded(Number(r.extras[f.key]||0)),extraNote(r,f.key))).join('')}
 ${row('Adjustments Subtotal',ded(r.deductionSubtotal),'','sl-t')}</div>
-<div class="sl-net"><b>Net Amount Payable</b><span class="pill ${cls}"><span class="dot"></span>${label}</span><span class="mono">${peso(r.total)}</span></div>
-${explain(r,start,end)}`;
+<div class="sl-net"><b>Net Amount Payable</b><span class="pill ${cls}"><span class="dot"></span>${label}</span><span class="mono">${peso(r.total)}</span></div>`;
   }
 
   function loading(){
@@ -17810,6 +17818,7 @@ ${explain(r,start,end)}`;
       const r=ledgerRows.find(x=>x.staffId===me.id);
       if(ledgerRows.length>1||(ledgerRows.length&&!r)){show(false);return;}
       box().innerHTML=r?html(r,start,end):'<div class="muted">No ledger entry for this period yet.</div>';
+      explainer(r?explain(r,start,end):'');
       show(true);
       if(r)fillFee(r);
     }catch(e){console.error('[StaffLedger]',e);try{show(false);}catch(_){}}
