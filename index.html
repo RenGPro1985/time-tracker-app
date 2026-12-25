@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-26-b67">
+<meta name="smb-build" content="2026-12-26-b68">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -10543,6 +10543,11 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
       <select id="prStart" style="width:auto">${ok?'':`<option value="">${fmtDay(cur)} — pick a cutoff</option>`}${opts.map(o=>`<option value="${o.start}" ${o.start===cur?'selected':''}>${fmtDay(o.start)} (cutoff ${fmtDay(o.start)} – ${fmtDay(o.end)}, paid ${fmtDay(payoutCutoffFor(o.end))})</option>`).join('')}</select></div>
       <div style="font-size:12.5px;margin-top:6px">Rates you approve below wait for this date. Every cutoff before it is paid at the old rate.</div></div>`;}
   const startOk=()=>startOptions().some(o=>o.start===D.cycle.fee_effective);
+  /* "2 yrs 10 mos" beside the client; under a year shows months only, under a month shows days */
+  function tenureShort(id){const h=staffById(id)?.hire_date;if(!h)return '';
+    const m=tenureStr(String(h).slice(0,10)).match(/^(\d+) YRS, (\d+) MOS, (\d+) DAYS$/);if(!m)return '';
+    const u=(n,w)=>n+' '+w+(n===1?'':'s'),y=+m[1],mo=+m[2],d=+m[3];
+    return y||mo?[y?u(y,'yr'):'',mo?u(mo,'mo'):''].filter(Boolean).join(' '):u(d,'day');}
   function resultsHtml(){
     const P=D.participants.map(p=>{const sc=scoreFor(p);const R=sc.ready?roi(p.staff_id,sc.newRate):null;const R0=sc.ready?roi(p.staff_id,sc.current):null;return {p,sc,R,R0};});
     const ready=P.filter(x=>x.sc.ready);
@@ -10558,7 +10563,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
       ${startSettingHtml()}
       ${outShare>1/3&&ready.length>=6?'<div class="note">More than a third are Outstanding — ratings may be too generous. Consider recalibrating before release.</div>':''}
       <div style="overflow-x:auto"><table><thead><tr><th>Name</th><th style="text-align:right">Score</th><th>Band</th><th style="text-align:right">Change</th><th style="text-align:right">Current</th><th style="text-align:right">New rate (editable)</th><th style="text-align:right">ROI now → after</th><th>Status</th><th></th></tr></thead><tbody>
-      ${P.sort((a,b)=>(b.sc.total||0)-(a.sc.total||0)).map(x=>`<tr><td><b>${esc(nameOf(x.p.staff_id))}</b><div class="muted" style="font-size:11px">${esc(clientOf(x.p.staff_id))}</div></td><td class="mono" style="text-align:right">${x.sc.ready?x.sc.total.toFixed(2):'—'}</td><td>${!x.sc.ready?'<span class="muted">not scored</span>':x.p.review_type==='dev'?'<span class="pr-pill pr-dev">Development</span>':`<b style="color:${BAND_COL[x.sc.band]}">${x.sc.band}</b>`}</td>
+      ${P.sort((a,b)=>(b.sc.total||0)-(a.sc.total||0)).map(x=>`<tr><td><b>${esc(nameOf(x.p.staff_id))}</b><div class="muted" style="font-size:11px;white-space:nowrap">${esc(clientOf(x.p.staff_id))}${(t=>t?` · <span style="color:var(--ink);opacity:.8">${t}</span>`:'')(tenureShort(x.p.staff_id))}</div></td><td class="mono" style="text-align:right">${x.sc.ready?x.sc.total.toFixed(2):'—'}</td><td>${!x.sc.ready?'<span class="muted">not scored</span>':x.p.review_type==='dev'?'<span class="pr-pill pr-dev">Development</span>':`<b style="color:${BAND_COL[x.sc.band]}">${x.sc.band}</b>`}</td>
         <td class="mono" style="text-align:right">${x.sc.ready?(x.sc.pct?'+'+x.sc.pct+'%':'—'):''}${x.sc.overridden?`<div><span class="pr-pill pr-miss" title="${esc(x.p.override_reason||'')}">override · band ${x.sc.bandPct}%</span></div>`:''}</td>
         <td class="mono" style="text-align:right">${x.sc.ready?php(x.sc.current):''}</td><td style="text-align:right;white-space:nowrap">${!x.sc.ready?'':(x.p.finalized_at&&!x.p.applied_at?`<input type="number" step="1" min="${x.sc.current}" value="${x.sc.newRate}" data-newrate="${x.p.staff_id}" data-bandrate="${x.sc.bandRate}" style="width:110px;text-align:right" title="Type an exact new monthly rate">${x.sc.manual?` <a href="#" data-clearrate="${x.p.staff_id}" title="Clear the manual rate">↺</a>`:''}`:`<span class="mono">${php(x.sc.newRate)}</span>`)}${x.sc.manual?'<div><span class="pr-pill pr-miss" title="'+esc(x.p.override_reason||'')+'">manual rate</span></div>':''}</td>
         <td class="mono" style="text-align:right;color:${x.R&&x.R.margin<ROI_FLOOR?'var(--rose)':'inherit'}">${x.R?x.R0.margin.toFixed(1)+'% → '+x.R.margin.toFixed(1)+'%':(x.sc.ready?'<span class="muted">no SMB rate</span>':'')}</td>
