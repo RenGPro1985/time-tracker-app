@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-25-b60">
+<meta name="smb-build" content="2026-12-25-b61">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -2874,6 +2874,7 @@ function ledgerKeepInactive(s,start,end,c){
 async function runLedger(){
   const [start,end]=$('lgPeriod').value.split('|');if(!start||!end)return alert('Pick a pay period.');
   const guardRun=LedgerLoadGuard.begin();
+  window.StaffLedger?.loading();
   const fc=$('lgClient').value,fs=$('lgStaff').value;
   /* Fix 3 (2026-10-21): deactivated / terminated staff stay on the Ledger for their final
      period. Candidates = active staff + inactive staff whose term date is on/after the period
@@ -3227,6 +3228,7 @@ function renderLedgerTable(start,end){
     };
   });
   renderLedgerGrid(start,end);
+  window.StaffLedger?.render(start,end); // staff statement layout [2026-12-25]
 }
 function renderLedgerGrid(start,end){
   const head=$('ledgerGridHead'),body=$('ledgerDetailTable'),inspector=$('ledgerShiftInspector');
@@ -17645,6 +17647,163 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
   box.addEventListener('click',e=>{ const el=e.target.closest('.gs-i'); if(el) pick(+el.dataset.i); });
   document.addEventListener('mousedown',e=>{ if(!$('gsBox').contains(e.target)) close(); });
   window.PortalSearch={_find:find};
+})();
+</script>
+<script>
+/* ============================================================
+   STAFF CONTRACTOR LEDGER = vertical statement [Rendy, 2026-12-25]
+   Display only: reads the same ledgerRows the table uses, computes no pay. Admin keeps the wide table.
+   "Monthly Contract Fee" here is the full-month potential from Contractor Profile → My Contract Fee
+   (game wins excluded). The base contract fee (r.monthly) is what every rate is computed from.
+   If anything here fails, the original table is shown instead.
+   ============================================================ */
+(function(){
+  const st=document.createElement('style');
+  st.textContent=`
+#lgStmt{display:flex;flex-direction:column;gap:14px;max-width:976px;font-size:14px;line-height:20px}
+#lgStmt .sl-g{background:var(--card2);border-radius:10px;overflow:hidden}
+#lgStmt .sl-r{display:flex;justify-content:space-between;gap:16px;padding:10px 16px;border-top:1px solid var(--line)}
+#lgStmt .sl-r:first-child{border-top:0}
+#lgStmt .sl-id{justify-content:flex-start}
+#lgStmt .sl-id>span:first-child{flex:0 0 32%}
+#lgStmt .sl-hp{display:grid;grid-template-columns:minmax(0,1fr) 90px minmax(0,1.15fr) 180px;gap:0 16px;padding:10px 16px;border-top:1px solid var(--line)}
+#lgStmt .sl-hp:first-child{border-top:0}
+#lgStmt .sl-hp>span:nth-child(3){padding-left:24px}
+#lgStmt .sl-l{font-weight:500;min-width:0}
+#lgStmt .sl-n{text-align:right;white-space:nowrap}
+#lgStmt .sl-m{display:flex;justify-content:space-between;gap:10px;flex:0 0 180px;white-space:nowrap}
+#lgStmt .sl-z{color:var(--muted)}
+#lgStmt .sl-d{color:#F28B82}
+#lgStmt .sl-gold{color:var(--gold);font-weight:700}
+#lgStmt .sl-t{border-top:1px solid rgba(255,255,255,.22);font-weight:700}
+#lgStmt .sl-t .sl-l{font-weight:700}
+#lgStmt .sl-note{display:block;font-size:12.5px;line-height:18px;font-weight:400;color:var(--muted)}
+#lgStmt .sl-net{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;background:rgba(74,222,128,.09);border:1px solid rgba(74,222,128,.4);border-radius:10px;padding:16px}
+#lgStmt .sl-net b:first-child{font-family:'Space Grotesk',sans-serif;font-size:20px;line-height:28px}
+#lgStmt .sl-net .mono{margin-left:auto;font-size:26px;line-height:32px;color:#4ADE80;font-weight:700}
+#lgStmt .sl-x{border:1px solid var(--line);border-radius:10px;padding:14px 16px;color:#C9CCD6;font-size:13.5px;line-height:21px}
+#lgStmt .sl-x h4{margin:0 0 8px;font-size:15px;color:var(--ink)}
+#lgStmt .sl-x ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:7px;max-width:90ch}
+#lgStmt .sl-x b{color:var(--ink)}
+@media(max-width:820px){
+#lgStmt .sl-hp{grid-template-columns:minmax(0,1fr) 128px;gap:6px 12px}
+#lgStmt .sl-hp>span:nth-child(3){padding-left:0}
+#lgStmt .sl-m{flex-basis:128px}
+#lgStmt .sl-id>span:first-child{flex-basis:44%}
+}`;
+  document.head.appendChild(st);
+
+  const num=v=>Number(v||0).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const peso=v=>'₱'+num(v);
+  const isStaff=()=>!!me&&me.role!=='admin';
+  const zero=v=>Math.abs(Number(v)||0)<0.005;
+  const amt=(v,cls)=>`<span class="sl-m mono ${cls||''}${zero(v)&&!cls?'sl-z':''}"><span>₱</span><span>${zero(v)?'–':num(v)}</span></span>`;
+  /* Deductions show their sign, so a plus (money added) is never mistaken for a deduction. */
+  const ded=v=>`<span class="sl-m mono ${v<-0.004?'':'sl-d'}"><span>₱</span><span>${zero(v)?'–':(v>0?'−':'+')+num(Math.abs(v))}</span></span>`;
+  const note=t=>t?`<span class="sl-note">${t}</span>`:'';
+  const row=(label,val,n,cls)=>`<div class="sl-r${cls?' '+cls:''}"><span class="sl-l">${escapeHtml(label)}${note(n)}</span>${val}</div>`;
+
+  function box(){
+    let b=$('lgStmt');if(b)return b;
+    const wrap=$('ledgerTable').closest('.sticky-scroll');
+    b=document.createElement('div');b.id='lgStmt';b.style.display='none';
+    wrap.insertAdjacentElement('afterend',b);return b;
+  }
+  function show(on){
+    const wrap=$('ledgerTable').closest('.sticky-scroll'),top=$('lgTotBox').parentElement;
+    wrap.style.display=on?'none':'';top.style.display=on?'none':'';
+    box().style.display=on?'':'none';
+  }
+
+  /* Full-month potential: the exact My Contract Fee calculation. Loaded once per login. */
+  let feeData=null;
+  function loadFee(){
+    if(!feeData){const CF=window.ContractFee;
+      feeData=Promise.all([CF._fetchRules(),CF._fetchExtras(me.id)]).then(([rules,ex])=>({rules,extra:ex.rows[0]||null}));
+      feeData.catch(()=>{feeData=null;});}
+    return feeData;
+  }
+  let gen=0;
+  async function fillFee(r){
+    const my=++gen;let html;
+    try{
+      const d=await loadFee(),client=clients.find(c=>c.id===me.client_id)||null;
+      html=escapeHtml(peso(window.ContractFee._compute({...me,monthly_rate:r.monthly},client,d.rules,d.extra,phDate(new Date())).total));
+    }catch(e){html='<span class="muted" style="font-weight:400">Could not load. See your Contractor Profile.</span>';}
+    if(my!==gen)return;
+    const el=$('lgStmtFee');if(el)el.innerHTML=html;
+  }
+
+  function extraNote(r,key){
+    const v=r.extras[key],bits=[];
+    if(v===null&&key==='completion_bonus'&&r.phase!=='mid')bits.push('Paid on the 15th payout only');
+    if(!r.frozen&&key==='incentive_award'&&r.ga>0){
+      const t=window.GameAwards?GameAwards.ledgerTitle(r.gaLines,v-r.ga):'';
+      bits.push(`<span style="color:var(--gold);cursor:help" title="${escapeHtml(t)}">incl. 🏆 ${peso(r.ga)} game wins</span>`);
+    }
+    if(!r.frozen&&key==='reimbursable_expenses'&&r.reimb>0)bits.push(`incl. 🧾 ${peso(r.reimb)} approved reimbursement`);
+    if(!r.frozen&&key==='adjustments'){
+      const t=window.__yebTrueupByStaff?window.__yebTrueupByStaff[r.staffId]:null;
+      if(t!=null)bits.push(`incl. 🎄 Year End Bonus true-up: ${peso(Math.abs(t))} ${Number(t)<0?'deducted':'added'}`);
+    }
+    return bits.join(' · ');
+  }
+
+  function explain(r,start,end){
+    const base=peso(r.monthly),hr=peso(r.rate),cap=peso(ND_PAY_CAP);
+    return `<div class="sl-x"><h4>How your pay is computed</h4><ul>
+<li><b>This statement</b> covers work from ${fmtNice(start)} to ${fmtNice(end)}. Payout date: <b>${fmtNice(r.cutoffIso)}</b> (${r.phase==='mid'?'15th payout':'end-of-month payout'}).</li>
+<li><b>Monthly Contract Fee</b> is what you can earn in a full month with every contracted hour worked, including the Completion Bonus. Game wins are extra and not included. The breakdown is in your Contractor Profile.</li>
+<li><b>Your hourly rate</b> comes from your <b>base contract fee of ${base}</b>, not from the Monthly Contract Fee above. ${base} ÷ 22 days ÷ 8 hours = <b>${hr} per hour</b>.</li>
+<li><b>Total Contract Fee</b> = Contracted Hours × your hourly rate. <b>Extended-Hours (Pay)</b> uses the same hourly rate. Amounts use your exact minutes, so they can differ by a few centavos if you multiply the rounded hours.</li>
+<li><b>Extended-Hours Fee Differential</b> (night differential) is an extra 10% of your hourly rate for paid hours worked from 10PM to 6AM PHT. These hours are already part of your worked hours. They are not additional hours. The most you can get is ${cap} per payout.</li>
+<li><b>Your 60min Break</b> does not count as paid time. If your client has an unpaid lunch and you did not log a 60min Break on a night shift, 60 minutes are still deducted and the shift is marked ⚠.</li>
+<li><b>PCH/PTO Pay</b> = your daily rate (${base} ÷ 22 = ${peso(r.monthly/22)}) × approved PCH/PTO days. No hours or night differential are added to these days.</li>
+<li><b>Completion Bonus</b> is paid on the 15th payout only, once the PM approves it. Other bonuses and allowances are normally paid on the end-of-month payout.</li>
+<li><b>Fee Advance</b> is the part of your approved advance that is due this payout. <b>Adjustments</b> are corrections. A minus (−) lowers your pay and a plus (+) adds to it.</li>
+<li><b>Net Amount Payable</b> = Total Contract Fee + Extended-Hours Fee Differential + Extended-Hours + PCH/PTO Pay + Sub Total. The Adjustments Subtotal is then taken off if it shows a minus (−), or added if it shows a plus (+).</li>
+<li>A dash (–) means there is no amount for that item this payout. If something looks wrong, tell your PM before the payout date.</li>
+</ul></div>`;
+  }
+
+  function html(r,start,end){
+    const label=paidStatusLabel(r),cls=label==='Paid'?'p-work':label==='Reversed'?'p-bad':'p-off';
+    const hp=(a,h,b,p,n)=>`<div class="sl-hp"><span class="sl-l">${a}</span><span class="sl-n mono${Number(h)?'':' sl-z'}">${h}</span><span class="sl-l">${b}${note(n)}</span>${amt(p)}</div>`;
+    const F=LEDGER_EXTRA_FIELDS;
+    return `<div class="sl-g">
+<div class="sl-r sl-id"><span class="sl-l">Staff</span><b>${escapeHtml(r.name)}</b></div>
+<div class="sl-r sl-id"><span class="sl-l">Client</span><b>${escapeHtml(r.client)}</b></div>
+<div class="sl-r sl-id"><span class="sl-l">Monthly Contract Fee</span><span><b class="mono" id="lgStmtFee">…</b>${note('Your full-month potential, before game wins')}</span></div></div>
+<div class="sl-g">
+${hp('Contracted Hours',r.regularHrs.toFixed(2),'Total Contract Fee',r.regularPay)}
+${hp('Extended-Hours Fee Differential (Hrs)',r.nightHrs.toFixed(2),'Extended-Hours Fee Differential (Pay)',r.nightPremium,r.ndCapped?`Maximum of ${peso(ND_PAY_CAP)} per payout reached`:'')}
+${hp('Extended-Hours (Hrs)',r.otHrs.toFixed(2),'Extended-Hours (Pay)',r.otPay)}
+${hp('PCH/PTO Days',String(r.pchPtoDays),'PCH/PTO Pay',r.pchPtoPay)}</div>
+<div class="sl-g">
+${F.filter(f=>f.group==='addon').map(f=>row(f.label,amt(r.extras[f.key],f.key==='completion_bonus'&&r.extras[f.key]>0?'sl-gold':''),extraNote(r,f.key))).join('')}
+${row('Sub Total',amt(r.addonSubtotal),'','sl-t')}</div>
+<div class="sl-g">
+${F.filter(f=>f.group==='deduction').map(f=>row(f.label,ded(Number(r.extras[f.key]||0)),extraNote(r,f.key))).join('')}
+${row('Adjustments Subtotal',ded(r.deductionSubtotal),'','sl-t')}</div>
+<div class="sl-net"><b>Net Amount Payable</b><span class="pill ${cls}"><span class="dot"></span>${label}</span><span class="mono">${peso(r.total)}</span></div>
+${explain(r,start,end)}`;
+  }
+
+  function loading(){
+    if(!isStaff())return;
+    try{const b=box();if(!b.innerHTML)b.innerHTML='<div class="muted">Loading your ledger…</div>';show(true);}catch(e){}
+  }
+  function render(start,end){
+    try{
+      if(!isStaff()){if($('lgStmt'))show(false);return;}
+      const r=ledgerRows.find(x=>x.staffId===me.id);
+      if(ledgerRows.length>1||(ledgerRows.length&&!r)){show(false);return;}
+      box().innerHTML=r?html(r,start,end):'<div class="muted">No ledger entry for this period yet.</div>';
+      show(true);
+      if(r)fillFee(r);
+    }catch(e){console.error('[StaffLedger]',e);try{show(false);}catch(_){}}
+  }
+  window.StaffLedger={render,loading};
 })();
 </script>
 <!-- Bayani Shield training (2026-12-25): bump ?v= when any of these three files change -->
