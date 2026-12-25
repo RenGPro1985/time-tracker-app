@@ -13,6 +13,19 @@ const CRIT_PEER = ['quality', 'comm', 'own', 'team'];
 const DEF_BANDS = [{ min: 4.5, name: 'Outstanding', pct: 10 }, { min: 3.75, name: 'Exceeds', pct: 5 }, { min: 3, name: 'Meets', pct: 3 }, { min: 0, name: 'Developing', pct: 0 }];
 const DEF_WEIGHTS = { admin: 0.5, peer: 0.2, self: 0.1, rel: 0.2 };
 
+// YTD rate history after a new rate starting `from`: never loses a rate a past year still needs.
+export function rollYtd(saved, { hire, oldRate, newRate, from }) {
+  const iso = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || ''));
+  const out = (pr, pf, extra = {}) => ({ previous_monthly_rate: pr, previous_effective_from: pf, current_monthly_rate: newRate, current_effective_from: from, ...extra });
+  if (!saved || !iso(saved.previous_effective_from) || !iso(saved.current_effective_from)) return out(oldRate, iso(hire) && hire < from ? hire : '2000-01-01');
+  const pr = Number(saved.previous_monthly_rate), pf = saved.previous_effective_from, cr = Number(saved.current_monthly_rate), cf = saved.current_effective_from;
+  if (cr === newRate) return null;                       // already entered (e.g. from Staff & Clients)
+  if (from <= pf) throw new Error('YTD history starts after the new rate — set it by hand');
+  if (from <= cf) return out(pr, pf);                    // the saved "current" had not started yet
+  if (pr === cr || pf >= cf) return out(cr, pf < cf ? pf : cf);
+  return out(cr, cf, { older_monthly_rate: pr, older_effective_from: pf });
+}
+
 export function registerReview(ctx) {
   const { app, admin, requireAdmin, requireActiveUser, sendDmOnce, dmBlocks, PORTAL_URL } = ctx;
   const today = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' });
@@ -60,6 +73,43 @@ export function registerReview(ctx) {
       if (error) throw error;
       for (const p of data || []) { try { await activate(p); } catch (e) { console.error('review: rate start', p.staff_id, e.message); } }
     } catch (e) { console.error('review: rate start sweep', e.message); }
+  }
+
+  // Started rates + the SOWs issued at that rate (newest first)
+  async function startedWithSow(onlyStaff) {
+    let q = admin.from('review_participants').select('cycle_id, staff_id, current_rate, new_rate, rate_starts_on, rate_active_at, rate_ytd_at').not('rate_active_at', 'is', null);
+    if (onlyStaff) q = q.eq('staff_id', onlyStaff);
+    const { data: ps, error } = await q; if (error) throw error;
+    if (!ps?.length) return [];
+    const ids = [...new Set(ps.map(p => p.staff_id))];
+    const { data: sows, error: e2 } = await admin.from('sow_issued').select('staff_id, sow_no, doc_id, snapshot, issued_at').in('staff_id', ids).not('sow_no', 'is', null).order('issued_at', { ascending: false }); if (e2) throw e2;
+    return ps.map(p => ({ ...p, sows: (sows || []).filter(r => r.staff_id === p.staff_id && Number(r.snapshot?.monthly_rate) === Number(p.new_rate) && r.issued_at >= p.rate_active_at) }));
+  }
+  // Signed SOW at the new rate → put that rate in YTD Attendance. Safe to repeat.
+  async function syncYtd(onlyStaff) {
+    try {
+      for (const p of (await startedWithSow(onlyStaff)).filter(x => !x.rate_ytd_at && x.sows.length)) {
+        try {
+          const { data: sig, error: e1 } = await admin.from('portal_signatures').select('doc_id').eq('staff_id', p.staff_id).in('doc_id', p.sows.map(r => r.doc_id).filter(Boolean)); if (e1) throw e1;
+          if (!sig?.length) continue;
+          const { data: saved, error: e2 } = await admin.from('ytd_attendance_rates').select('*').eq('staff_id', p.staff_id).maybeSingle(); if (e2) throw e2;
+          const { data: st, error: e3 } = await admin.from('staff').select('hire_date').eq('id', p.staff_id).single(); if (e3) throw e3;
+          const row = rollYtd(saved, { hire: st.hire_date, oldRate: Number(p.current_rate), newRate: Number(p.new_rate), from: p.rate_starts_on });
+          if (row) { const { error } = await admin.from('ytd_attendance_rates').upsert({ staff_id: p.staff_id, ...row, updated_at: new Date().toISOString() }, { onConflict: 'staff_id' }); if (error) throw error; }
+          const { error: e4 } = await admin.from('review_participants').update({ rate_ytd_at: new Date().toISOString() }).eq('cycle_id', p.cycle_id).eq('staff_id', p.staff_id); if (e4) throw e4;
+        } catch (e) { console.error('review: YTD rate', p.staff_id, e.message); }
+      }
+    } catch (e) { console.error('review: YTD rate sync', e.message); }
+  }
+  // For the Statements of Work card: who should wait, who is due, whose YTD is done.
+  async function sowReminder() {
+    const c = await currentCycle(); if (!c) return null;
+    const { data: ps, error } = await admin.from('review_participants').select('staff_id').eq('cycle_id', c.id); if (error) throw error;
+    const started = (await startedWithSow()).filter(p => p.cycle_id === c.id);
+    // someone whose roster rate was later changed by hand is no longer waiting on this rate
+    const { data: live } = started.length ? await admin.from('staff').select('id, monthly_rate').in('id', started.map(p => p.staff_id)) : { data: [] };
+    const onRate = p => (live || []).some(x => x.id === p.staff_id && Number(x.monthly_rate) === Number(p.new_rate));
+    return { starts_on: c.fee_effective, today: today(), people: (ps || []).map(p => p.staff_id), due: started.filter(p => !p.sows.length && onRate(p)).map(p => p.staff_id), ytd_done: started.filter(p => p.rate_ytd_at).map(p => p.staff_id), started: started.map(p => p.staff_id) };
   }
 
   // ---------------- staff ----------------
@@ -397,6 +447,7 @@ export function registerReview(ctx) {
     } catch (e) { fail(res, e); }
   });
 
-  setInterval(sweep, 30 * 60 * 1000); setTimeout(sweep, 25000);
-  return { phaseOf };
+  const tick = async () => { await sweep(); await syncYtd(); };
+  setInterval(tick, 30 * 60 * 1000); setTimeout(tick, 25000);
+  return { phaseOf, syncYtd, sowReminder };
 }

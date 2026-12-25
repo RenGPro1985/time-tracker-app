@@ -916,6 +916,7 @@ app.post('/api/portal/sign', async (req, res) => {
     try { stamped = await esignMakeSignedCopy(doc_id, sig, caller); }
     catch (e) { stampError = e.message; console.error('Portal e-sign stamp failed:', e); }
     if (stamped) driveBackup?.backupSoon('signed');
+    review?.syncYtd(caller.user.id); // signed a SOW with a new rate → YTD Attendance (never blocks signing)
     esignNotifyAdmins(doc_id, sig, caller, stamped).catch(e => console.error('e-sign admin DM failed:', e.message));
     res.json({ ok: true, signature: stamped?.row || sig, signed_copy: !!stamped, stamp_error: stampError });
   } catch (e) {
@@ -1065,7 +1066,8 @@ app.get('/api/sow/status', async (req, res) => {
       for (const s of sigs || []) signed[s.doc_id + '|' + s.staff_id] = s.signed_at;
     }
     for (const r of Object.values(latest)) r.signed_at = r.doc_id ? (signed[r.doc_id + '|' + r.staff_id] || null) : null;
-    res.json({ ok: true, latest });
+    let rate_start = null; try { rate_start = await review?.sowReminder(); } catch (e) { console.error('SOW reminder:', e.message); }
+    res.json({ ok: true, latest, rate_start });
   } catch (e) { res.status(500).json({ error: e.message || 'Could not load Statements of Work.' }); }
 });
 

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-25-b58">
+<meta name="smb-build" content="2026-12-25-b59">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -8226,7 +8226,7 @@ const C13=(function(){
     const currentDate=phDate(new Date()),nowMs=Date.now(),nightWins=nightWindowsForRange(start,end);
     return people.map(staff=>{
       const client=clientsById[staff.client_id],savedRate=(allRatesByStaff[staff.id]||[])[0];
-      const ratePeriods=savedRate?[{effective_from:savedRate.previous_effective_from,monthly_rate:savedRate.previous_monthly_rate},{effective_from:savedRate.current_effective_from,monthly_rate:savedRate.current_monthly_rate}]:ytdDefaultPeriods(staff,reportYear);
+      const ratePeriods=savedRate?[{effective_from:savedRate.older_effective_from,monthly_rate:savedRate.older_monthly_rate},{effective_from:savedRate.previous_effective_from,monthly_rate:savedRate.previous_monthly_rate},{effective_from:savedRate.current_effective_from,monthly_rate:savedRate.current_monthly_rate}]:ytdDefaultPeriods(staff,reportYear);
       const hoursByDay={},openPunchByDay={},employed=ytdEmploymentWindow(staff,start,end);
       (shiftsByStaff[staff.id]||[]).forEach(sh=>{
         const date=shiftAnchorDate(sh);if(date<start||date>end)return;
@@ -9377,12 +9377,12 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     try{
       const [rules,ex,st]=await Promise.all([CF()._fetchRules(),CF()._fetchExtras(null),api('/api/sow/status')]);
       if(my!==gen)return;
-      ctx={rules,extras:Object.fromEntries(ex.rows.map(r=>[r.staff_id,r])),latest:st.latest||{}};
+      ctx={rules,extras:Object.fromEntries(ex.rows.map(r=>[r.staff_id,r])),latest:st.latest||{},rs:st.rate_start||null};
     }catch(e){if(my!==gen)return;body.innerHTML=`<tr><td colspan="6" class="muted">Could not load: ${escapeHtml(e.message)}${/sow_issued/.test(e.message)?' — run supabase/sow.sql in the Supabase SQL Editor.':''}</td></tr>`;return;}
     const rows=eligible().map(s=>{const b=build(s),L=ctx.latest[s.id];const status=!L?'none':same(L.snapshot,b.snapshot)?'current':'stale';return {s,b,L,status};});
     rows.sort((a,b)=>({none:0,stale:1,current:2}[a.status]-{none:0,stale:1,current:2}[b.status])||String(a.s.full_name).localeCompare(String(b.s.full_name)));
     const pill={none:'<span class="pill p-late"><span class="dot"></span>None yet</span>',stale:'<span class="pill p-break"><span class="dot"></span>Out of date</span>',current:'<span class="pill p-work"><span class="dot"></span>Current</span>'};
-    body.innerHTML=rows.length?rows.map(r=>`<tr><td><b>${escapeHtml(r.s.full_name)}</b></td><td class="muted">${escapeHtml(r.b.client?.name||'— unassigned —')}</td><td class="mono" style="text-align:right">${moneyP(r.b.data.fee.total)}</td><td>${r.L?`${escapeHtml(r.L.sow_no)}<div class="muted" style="font-size:11px">issued ${escapeHtml(fmtNice(String(r.L.issued_at).slice(0,10)))} · ${r.L.signed_at?'signed '+escapeHtml(fmtNice(r.L.signed_at.slice(0,10))):'<span style="color:var(--rose)">not signed yet</span>'}</div>`:'<span class="muted">—</span>'}</td><td>${pill[r.status]}</td><td style="text-align:right;white-space:nowrap"><button class="btn btn-ghost" data-sowprev="${r.s.id}">Preview</button> <button class="btn ${r.status==='current'?'btn-ghost':'btn-gold'}" data-sowiss="${r.s.id}">${r.status==='current'?'Re-issue':'Issue'}</button></td></tr>`).join(''):'<tr><td colspan="6" class="muted">No active contractors.</td></tr>';
+    body.innerHTML=rows.length?rows.map(r=>`<tr><td><b>${escapeHtml(r.s.full_name)}</b></td><td class="muted">${escapeHtml(r.b.client?.name||'— unassigned —')}</td><td class="mono" style="text-align:right">${moneyP(r.b.data.fee.total)}</td><td>${r.L?`${escapeHtml(r.L.sow_no)}<div class="muted" style="font-size:11px">issued ${escapeHtml(fmtNice(String(r.L.issued_at).slice(0,10)))} · ${r.L.signed_at?'signed '+escapeHtml(fmtNice(r.L.signed_at.slice(0,10))):'<span style="color:var(--rose)">not signed yet</span>'}${ctx.rs?.started?.includes(r.s.id)?(ctx.rs.ytd_done.includes(r.s.id)?' · new rate in YTD ✓':' · YTD updates when signed'):''}</div>`:'<span class="muted">—</span>'}</td><td>${pill[r.status]}</td><td style="text-align:right;white-space:nowrap"><button class="btn btn-ghost" data-sowprev="${r.s.id}">Preview</button> <button class="btn ${r.status==='current'?'btn-ghost':'btn-gold'}" data-sowiss="${r.s.id}">${r.status==='current'?'Re-issue':'Issue'}</button></td></tr>`).join(''):'<tr><td colspan="6" class="muted">No active contractors.</td></tr>';
     const need=rows.filter(r=>r.status!=='current');
     const all=document.getElementById('sowIssueAll');all.disabled=!need.length;all.textContent=need.length?`Issue all needed (${need.length})`:'All current';
     all.onclick=()=>ask(need.map(r=>r.s));
@@ -9399,14 +9399,25 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
       if(w)w.location.href=url;else window.open(url,'_blank');
     }catch(e){if(w)w.close();alert(e.message);}finally{btn.disabled=false;}
   }
-  function ask(list){
+  /* Reminder pop-up [Rendy, 2026-12-25]: hold new SOWs until the new rates start, then say who is due. */
+  function pop(title,body,btns){
+    const ov=document.createElement('div');ov.setAttribute('role','dialog');
+    ov.style.cssText='display:flex;position:fixed;inset:0;background:rgba(6,8,12,.72);z-index:81;align-items:center;justify-content:center;padding:20px';
+    ov.innerHTML=`<div class="card" style="width:100%;max-width:480px"><h3 style="font-size:16px">${escapeHtml(title)}</h3><div style="font-size:13.5px;line-height:1.5;margin:8px 0 14px">${body}</div><div class="row" style="justify-content:flex-end;gap:8px;flex-wrap:wrap">${btns.map((b,i)=>`<button class="btn ${b.gold?'btn-gold':'btn-ghost'}" data-pop="${i}">${escapeHtml(b.t)}</button>`).join('')}</div></div>`;
+    document.body.appendChild(ov);ov.querySelectorAll('[data-pop]').forEach(x=>x.onclick=()=>{ov.remove();btns[Number(x.dataset.pop)].fn?.();});
+  }
+  const nameList=l=>escapeHtml(l.map(s=>s.full_name).join(', '));
+  function ask(list,go){
     if(!list.length||!ctx)return;
+    const rs=ctx.rs,early=rs&&!go&&phDate(new Date())<rs.starts_on?list.filter(s=>rs.people.includes(s.id)):[];
+    if(early.length)return pop(`⏳ Wait until ${fmtNice(rs.starts_on)}`,`New rates start on <b>${fmtNice(rs.starts_on)}</b>. A Statement of Work issued now would show the <b>old rate</b> for: ${nameList(early)}.`,
+      [{t:'Issue anyway',fn:()=>ask(list,true)},{t:`OK, wait until ${fmtNice(rs.starts_on)}`,gold:true}]);
     const ov=document.createElement('div');
     ov.style.cssText='display:flex;position:fixed;inset:0;background:rgba(6,8,12,.72);z-index:80;align-items:center;justify-content:center;padding:20px';
     ov.innerHTML=`<div class="card" style="width:100%;max-width:520px">
 <h3 style="font-size:16px">Issue Statement of Work${list.length>1?'s':''}</h3>
 <div class="muted" style="font-size:12.5px;margin:4px 0 12px">${list.length===1?escapeHtml(list[0].full_name):list.length+' contractors: '+escapeHtml(list.map(s=>s.full_name).join(', '))}. Each one goes only to that person, pre-signed by you, and shows up in their documents to sign.</div>
-<label>Effective date</label><input type="date" id="sowEff" value="${phDate(new Date())}" style="width:100%">
+<label>Effective date</label><input type="date" id="sowEff" value="${ctx.rs&&list.every(s=>ctx.rs.due.includes(s.id))?ctx.rs.starts_on:phDate(new Date())}" style="width:100%">
 <div class="row" style="gap:10px;margin-top:10px"><div style="flex:1"><label>Work site</label><select id="sowSite" style="width:100%"><option value="">Leave blank</option><option value="site">Shared SMB VS Site</option><option value="remote">Fully Remote</option><option value="hybrid">Hybrid</option></select></div>
 <div style="flex:1"><label>Check-in cadence</label><select id="sowCad" style="width:100%"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="">Leave blank</option></select></div></div>
 <div id="sowAskMsg" class="muted" style="font-size:12px;min-height:16px;margin-top:10px"></div>
@@ -9427,7 +9438,17 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
       load();
     };
   }
-  window.SOW={load};
+  /* Once a day for the admin, from the start date on, while someone with a new rate has no SOW for it. */
+  async function dueCheck(){
+    const key='sowDue:'+phDate(new Date());try{if(localStorage.getItem(key))return;}catch(_){}
+    let rs;try{rs=(await api('/api/sow/status')).rate_start;}catch(_){return;}
+    try{Object.keys(localStorage).filter(k=>k.startsWith('sowDue:')).forEach(k=>localStorage.removeItem(k));localStorage.setItem(key,'1');}catch(_){}
+    const due=rs?eligible().filter(s=>rs.due.includes(s.id)):[];if(!due.length)return;
+    pop('📄 Time to issue new Statements of Work',`New rates started <b>${fmtNice(rs.starts_on)}</b>. ${due.length} still need${due.length===1?'s':''} a Statement of Work with the new rate: ${nameList(due)}.<br><br>When each one signs, their new rate goes into YTD Attendance by itself.`,
+      [{t:'Later'},{t:'Open Statements of Work',gold:true,fn:()=>{go('v-staff');setTimeout(()=>document.getElementById('sowBody')?.closest('.card')?.scrollIntoView({behavior:'smooth'}),600);}}]);
+  }
+  const wait=setInterval(()=>{if(!me||!(staffList||[]).length)return;clearInterval(wait);if(me.role==='admin')setTimeout(dueCheck,4000);},3000);
+  window.SOW={load,_dueCheck:dueCheck};
 })();
 
 </script>
