@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-25-b59">
+<meta name="smb-build" content="2026-12-25-b60">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -1354,6 +1354,7 @@ Juan Dela Cruz, juan.delacruz, juan@company.com"></textarea>
       <div class="card hide" id="pfYebCard"></div>
       <div class="card" id="pfFeeCard">
         <div class="hdr"><div><h3 style="font-size:15px">💰 My Contract Fee</h3><div class="muted" style="font-size:12.5px;margin-top:3px">A full standard month: every contracted hour worked, no absences or undertime</div></div></div>
+        <div id="pfRateNote"></div>
         <div id="pfFee" style="overflow-x:auto"><div class="muted">Loading…</div></div>
       </div>
       <div class="card">
@@ -9259,8 +9260,20 @@ ${c.notIn.map(l=>row(l,money(l.amount),'<span class="pto-chip warn">not yet</spa
 
   /* ---------- Staff: Contractor Profile card ---------- */
   let gen=0;
+  /* Raise from the annual review: shown only once the result is released AND the rate is approved
+     (the server sends neither before that). [Rendy, 2026-12-25] */
+  function rateNoteHtml(r){
+    const o=Number(r?.current_rate),n=Number(r?.new_rate);if(!r?.rate_starts_on||!(n>o)||!(o>0))return '';
+    const d=escapeHtml(fmtNice(r.rate_starts_on));
+    return `<div class="note" style="margin-bottom:10px">${r.rate_active?`🎉 Your monthly rate changed on <b>${d}</b>: ${money(o)} → <b>${money(n)}</b>`:`🎉 New monthly rate from <b>${d}</b>: <b>${money(n)}</b> (currently ${money(o)})`}</div>`;
+  }
+  async function rateNote(){
+    const el=document.getElementById('pfRateNote');if(!el||!me||me.role==='admin')return;
+    try{el.innerHTML=rateNoteHtml((await api('/api/review/me')).result);}catch(_){el.innerHTML='';}
+  }
   async function init(){
     const box=document.getElementById('pfFee');if(!box||!me)return;
+    rateNote();
     const my=++gen;box.innerHTML='<div class="muted">Loading…</div>';
     try{
       const [rules,ex,cl]=await Promise.all([fetchRulesStrict(),fetchExtras(me.id),
@@ -10380,7 +10393,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
       :`<label style="margin-top:12px">Optional note, or your reason if you ask for reconsideration</label><textarea rows="2" style="width:100%" id="prAckNote"></textarea>
         <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button class="btn btn-gold" id="prAck">I acknowledge my review</button><button class="btn btn-ghost" id="prRecon">Ask for reconsideration</button><span class="muted" style="font-size:12px">Please respond by ${fmtDay(c.ack_due)}.</span></div>`;
     return `<div class="card"><div class="hdr"><h3 style="font-size:15px">Your result</h3></div>
-      <div class="pr-kpis" style="margin:8px 0 12px"><div class="stat"><div class="k">Final score</div><div class="v" style="color:${col}">${Number(r.final_score).toFixed(2)}</div></div><div class="stat"><div class="k">Band</div><div class="v" style="color:${col};font-size:20px">${esc(r.band)}</div></div><div class="stat"><div class="k">New monthly contract fee</div><div class="v" style="font-size:18px">${Number(r.new_rate)>Number(r.current_rate)?php(r.new_rate):'No change'}</div></div><div class="stat"><div class="k">Takes effect</div><div class="v" style="font-size:16px">${fmtDay(c.fee_effective)}</div></div></div>
+      <div class="pr-kpis" style="margin:8px 0 12px"><div class="stat"><div class="k">Final score</div><div class="v" style="color:${col}">${Number(r.final_score).toFixed(2)}</div></div><div class="stat"><div class="k">Band</div><div class="v" style="color:${col};font-size:20px">${esc(r.band)}</div></div><div class="stat"><div class="k">New monthly contract fee</div><div class="v" style="font-size:18px">${Number(r.new_rate)>Number(r.current_rate)?`<span class="muted" style="font-size:14px">${php(r.current_rate)} →</span> ${php(r.new_rate)}`:'No change'}</div>${Number(r.new_rate)>Number(r.current_rate)&&Number(r.current_rate)>0?`<div style="font-size:12px;color:var(--teal)">+${r2((Number(r.new_rate)/Number(r.current_rate)-1)*100)}%, starts ${fmtDay(r.rate_starts_on||c.fee_effective)}</div>`:''}</div><div class="stat"><div class="k">Takes effect</div><div class="v" style="font-size:16px">${fmtDay(r.rate_starts_on||c.fee_effective)}</div></div></div>
       <table><thead><tr><th>Criterion</th><th style="text-align:center">You</th><th style="text-align:center">Peers</th><th style="text-align:center">Sir Rendy</th></tr></thead><tbody>
       ${CRIT.map(x=>`<tr><td>${esc(x.t)}</td><td class="mono" style="text-align:center">${r.self?.[x.k]??'—'}</td><td class="mono" style="text-align:center">${x.peer&&r.peer?.count>=3&&r.peer.per?.[x.k]!=null?r.peer.per[x.k]:'—'}</td><td class="mono" style="text-align:center">${r.admin_ratings?.[x.k]??'—'}</td></tr>`).join('')}</tbody></table>
       ${r.peer?.count>=3?`<div class="bb-sec" style="margin:12px 0 6px">What your teammates said (anonymous)</div><div class="note" style="font-size:13px">${[...(r.peer.strengths||[]).map(t=>'👍 '+esc(t)),...(r.peer.improve||[]).map(t=>'🌱 '+esc(t))].join('<br>')||'<span class="muted">No written comments.</span>'}</div>`:'<div class="muted" style="font-size:12px;margin-top:8px">Fewer than 3 teammates gave feedback, so peer results are not shown (to keep them anonymous) and that part of the score moved to Sir Rendy’s review.</div>'}

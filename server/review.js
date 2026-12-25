@@ -140,7 +140,8 @@ export function registerReview(ctx) {
           admin_ratings: part.admin_ratings, admin_summary: part.admin_summary, released_at: part.released_at,
           peer: { count: ps.count, per: ps.per, strengths: ps.strengths, improve: ps.improve },
           self: ((subs || []).find(s => s.kind === 'self') || {}).ratings || null,
-          ack_status: part.ack_status, ack_note: part.ack_note, ack_at: part.ack_at, admin_reply: part.admin_reply
+          ack_status: part.ack_status, ack_note: part.ack_note, ack_at: part.ack_at, admin_reply: part.admin_reply,
+          rate_starts_on: part.applied_at ? part.rate_starts_on : null, rate_active: !!part.rate_active_at // approved rates only
         };
       }
       res.json(out);
