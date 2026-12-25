@@ -68,3 +68,21 @@ alter table public.review_submissions  enable row level security;
 
 -- 2026-11-22: admin can type an exact new rate (per person) and apply it manually
 alter table public.review_participants add column if not exists rate_manual boolean not null default false;
+
+-- 2026-12-25: new rates start on a chosen cutoff instead of the moment they are applied.
+--   rate_starts_on = first day (5th or 21st) of the first cutoff paid at the new rate
+--   rate_active_at = when the server switched the roster to the new rate
+alter table public.review_participants add column if not exists rate_starts_on date;
+alter table public.review_participants add column if not exists rate_active_at timestamptz;
+
+-- Payroll reads this: admin gets everyone; a contractor gets only their own row, and only once active.
+create or replace function public.rate_starts()
+returns table (staff_id uuid, old_rate numeric, new_rate numeric, starts_on date, active boolean)
+language sql stable security definer set search_path = public as $$
+  select p.staff_id, p.current_rate, p.new_rate, p.rate_starts_on, p.rate_active_at is not null
+  from review_participants p
+  where p.applied_at is not null and p.rate_starts_on is not null
+    and (is_admin() or (p.staff_id = auth.uid() and p.rate_active_at is not null));
+$$;
+revoke all on function public.rate_starts() from public, anon;
+grant execute on function public.rate_starts() to authenticated;
