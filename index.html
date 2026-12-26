@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-26-b69">
+<meta name="smb-build" content="2026-12-26-b70">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -9169,7 +9169,7 @@ const C13=(function(){
 (function(){
   const money=v=>'₱'+Number(v||0).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
   const EXTRAS_TABLE='contract_fee_extras';
-  const DAYS=22, DEFAULT_MILESTONE=5000, DEFAULT_COMPLETION=1000; /* Completion Bonus: ₱1,000/month for every staff [Rendy, 2026-10-08] */
+  const DAYS=22, DEFAULT_MILESTONE=5000, completionStd=iso=>String(iso||'')>='2027-01'?500:1000; /* Completion Bonus: ₱1,000/month [Rendy, 2026-10-08]; ₱500/month from January 2027 [Rendy, 2026-12-26] */
   /* Recurring monthly items, read from active SMB Benefits rules assigned to the staff member. */
   const MONTHLY_KEYS=['completion_bonus','meal_allowance','statutory_allowance','workspace_allowance','scope_differential'];
   const LABEL=Object.fromEntries(LEDGER_EXTRA_FIELDS.map(f=>[f.key,f.label]));
@@ -9202,7 +9202,7 @@ const C13=(function(){
   /* Pure calculation, shared by the staff card, the roster column and the Extras preview. */
   function compute(staff,client,rules,extra,todayIso){
     const monthly=Number(staff.monthly_rate||0),hourly=Number(phpHourlyRate(monthly));
-    const ex=extra||{};
+    const ex=extra||{},DEFAULT_COMPLETION=completionStd(todayIso);
     const lines=[],notIn=[];
     lines.push({label:'Total Contract Fee',sub:'22 days × 8 hrs',paid:'both',amount:monthly});
     const nmT=client?shiftTimesFor(client):null; const nm=nmT?nightMinutesPerShift(nmT.start,nmT.end):null;
@@ -9215,7 +9215,7 @@ const C13=(function(){
       if(key==='completion_bonus'){lines.push({label:LABEL[key],sub:'when earned',paid:'mid',amount:DEFAULT_COMPLETION,mid:DEFAULT_COMPLETION,eom:0});continue;}
       const match=(rules||[]).filter(r=>r.field_key===key&&r.active&&(r.pay_15th||r.pay_eom)&&(r.staff_scope==='all'||(r.staff_ids||[]).includes(staff.id)));
       let mid=0,eom=0;match.forEach(r=>{const a=Number(r.amount||0);if(r.pay_15th)mid+=a;if(r.pay_eom)eom+=a;});
-      /* Completion Bonus always counts: use the SMB Benefits rule amount if one is set, else the standard ₱1,000 on the 15th. */
+      /* Completion Bonus always counts: use the SMB Benefits rule amount if one is set, else the standard amount on the 15th. */
       if(key==='completion_bonus'&&mid+eom<=0){lines.push({label:LABEL[key],sub:'when earned',paid:'mid',amount:DEFAULT_COMPLETION,mid:DEFAULT_COMPLETION,eom:0});continue;}
       if(!match.length||mid+eom<=0)continue;
       const paid=mid&&eom?'both':mid?'mid':'eom';
@@ -12319,8 +12319,9 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
    Read-only until the admin approves; approval writes ledger_extras(completion_bonus) for the 15th cutoff. */
 (function(){
   'use strict';
-  const DEFAULT_AMOUNT=1000;
-  let cbRows=[],cbMeta=null,cbOpen=new Set(),cbInit=false,cbBusy=false,cbPlan=[];
+  /* Standard amount by ATTENDANCE month: ₱1,000 up to Dec 2026 (paid Jan 15, 2027), ₱500 from Jan 2027 (first paid Feb 15, 2027). [Rendy, 2026-12-26] */
+  const stdAmount=ym=>String(ym||'')>='2027-01'?500:1000;
+  let cbAmtYm='',cbRows=[],cbMeta=null,cbOpen=new Set(),cbInit=false,cbBusy=false,cbPlan=[];
   const esc=v=>escapeHtml(String(v??''));
   const peso=n=>'₱'+Number(n||0).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:2});
   const dowOf=iso=>new Date(iso+'T00:00:00Z').getUTCDay();
@@ -12466,6 +12467,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
         .sort((a,b)=>({eligible:0,review:1,no:2}[a.status]-{eligible:0,review:1,no:2}[b.status])||String(a.staff.full_name).localeCompare(String(b.staff.full_name)));
       const cutoff=payoutFor(ym);
       cbMeta={ym,start,end,cutoff,finished:end<today};
+      if(cbAmtYm!==ym){cbAmtYm=ym;$('cbAmount').value=stdAmount(ym);} // set on Run, so the amount always belongs to the month on screen
       $('cbPayout').textContent=fmtNice(cutoff)+' payout';
       $('cbStatus').innerHTML=cbMeta.finished?`${esc(monthName(ym))} · ${cbRows.length} active staff checked.`:`<b style="color:var(--gold)">${esc(monthName(ym))} isn't over yet</b> — results so far only. Ledger fill unlocks after the month ends.`;
       render();
@@ -12548,7 +12550,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     if(me?.role!=='admin')return;
     if(!cbInit){
       $('cbMonth').value=prevMonth();
-      $('cbAmount').value=DEFAULT_AMOUNT;
+      cbAmtYm=$('cbMonth').value;$('cbAmount').value=stdAmount(cbAmtYm);
       $('cbRun').onclick=run;$('cbCsv').onclick=csv;$('cbAmount').oninput=()=>cbRows.length&&render();
       $('cbClient').onchange=()=>cbRows.length&&render();$('cbShow').onchange=()=>cbRows.length&&render();
       $('cbMonth').onchange=()=>{$('cbPayout').textContent=fmtNice(payoutFor($('cbMonth').value))+' payout';};
@@ -12559,7 +12561,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     const oldC=$('cbClient').value;fill('cbClient','All clients',clients.map(c=>[c.id,c.name]));if([...$('cbClient').options].some(o=>o.value===oldC))$('cbClient').value=oldC;
     $('cbPayout').textContent=fmtNice(payoutFor($('cbMonth').value))+' payout';
   }
-  window.CompletionBonus={init,run,_classify:classify,_dayCheck:dayCheck,_payoutFor:payoutFor,_monthRange:monthRange,_defaultAmount:DEFAULT_AMOUNT};
+  window.CompletionBonus={init,run,_classify:classify,_dayCheck:dayCheck,_payoutFor:payoutFor,_monthRange:monthRange,_stdAmount:stdAmount};
 })();
 </script>
 
@@ -15857,7 +15859,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     if(provisional&&saved.amount>0&&!saved.paid)approval+=' · month not finished';
     const summary=r.status==='no'?r.why.join(' · '):r.status==='review'?r.why.join(' · '):provisional?'Results so far only. Eligibility is final after month-end.':'All attendance requirements met';
     el('scbBody').innerHTML=`<div class="scb-summary"><div class="scb-outcome">${esc(summary)}<div class="scb-approval ${cls}">${esc(approval)}</div></div>
-      <div class="scb-amount"><label>Standard bonus · when earned</label><b class="mono scb-gold">${money(CompletionBonus._defaultAmount)}</b></div>
+      <div class="scb-amount"><label>Standard bonus · when earned</label><b class="mono scb-gold">${money(CompletionBonus._stdAmount(ym))}</b></div>
       <div class="scb-amount"><label>In your Ledger · ${esc(fmtNice(CompletionBonus._payoutFor(ym)))}</label><b class="mono">${money(saved.amount)}</b></div></div>
       <div class="scb-checks">${checks.map(([label,n,bad])=>`<div class="scb-check"><span>${label}</span><b class="mono ${bad?'scb-rose':'scb-teal'}">${esc(n)}</b></div>`).join('')}</div>
       <div class="scb-foot"><p>PTO: ${r.pto} ${r.pto===1?'day':'days'} · PCH: ${r.pch} ${r.pch===1?'day':'days'} &nbsp; Neither affects eligibility.</p>
