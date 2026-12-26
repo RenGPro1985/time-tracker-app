@@ -12,6 +12,17 @@
 // ============================================================
 
 const TOKENS = 500;
+const FB_PAGE_URL = 'https://www.facebook.com/sirdee.ph';
+// The greeting reel posts in the 12MN Make run, so Slack waits until 12:15 AM PHT: the reel is up when staff tap the button.
+const SLACK_HOLD_MIN = 15;
+// What the reel maker queued for the 12MN run. The Facebook line and button only appear when this person's kind of
+// greeting is really queued for the day, so Slack never sends staff to a page with no reel on it.
+const REEL_QUEUE_URL = 'https://raw.githubusercontent.com/RenGPro1985/sirdee-content/main/greetings/today.json';
+export const reelInQueue = (q, kind, day) => !!q && q.date === day && Array.isArray(q.items) && q.items.some(i => i && i.kind === kind);
+async function reelQueue() {
+  try { const r = await fetch(REEL_QUEUE_URL, { signal: AbortSignal.timeout(8000) }); return r.ok ? await r.json() : null; } catch { return null; }
+}
+export const slackHeld = (day, now = new Date()) => { const ph = new Date(now.getTime() + 8 * 3600000); return ph.toISOString().slice(0, 10) === day && ph.getUTCHours() * 60 + ph.getUTCMinutes() < SLACK_HOLD_MIN; };
 const TZ = 'Asia/Manila';
 // [2026-11-17 fix] catch-up: re-check the last 7 PH days every sweep, so a date the server missed
 // (asleep, restarted, hire date / DOB entered late, a failed Slack post) is still awarded + greeted (belated).
@@ -81,11 +92,13 @@ export function celebrationMessage(kind, name, mention, today, extra = {}) {
   const when = Date.now() >= opens.getTime()
     ? 'Claim them into BINGO now in *My Tokens*.'
     : `They're in *My Tokens* and can be claimed into BINGO from *${niceDay(addDaysIso(mondayOf(occasion), 7))}, 7 AM PHT*.`;
-  const text = `${belated}${text0}\n🎁 *+${TOKENS} SMB tokens* for you! ${when}`;
+  const fb = `🎬 *May special greeting reel ka sa Sir Dee page!* Team, puntahan natin at batiin si ${name.split(' ')[0]} sa comments. 👇`;
+  const text = `${belated}${text0}\n${extra.reel ? `\n${fb}\n\n` : ''}🎁 *+${TOKENS} SMB tokens* for you! ${when}`;
   return {
     text: (kind === 'birthday' ? 'Happy Birthday, ' : 'Happy Workiversary, ') + name + '!',
     blocks: [
       { type: 'section', text: { type: 'mrkdwn', text } },
+      ...(extra.reel ? [{ type: 'actions', elements: [{ type: 'button', style: 'primary', text: { type: 'plain_text', text: '🎉 Watch the greeting on Facebook', emoji: true }, url: FB_PAGE_URL }] }] : []),
       { type: 'context', elements: [{ type: 'mrkdwn', text: '— From all of us at SMB Virtual Staffing' }] }
     ]
   };
@@ -141,8 +154,10 @@ export function registerCelebrations(ctx) {
     // 2) Slack once (a failed post is retried on the next sweep for up to CATCHUP_DAYS)
     // [2026-11-17 fix] slack_notification_log has CHECK constraints on destination/event_type: 'general' / 'birthday' /
     // 'workiversary' were rejected, so the insert failed and nothing ever posted. Use the values login notices use.
+    if (slackHeld(day)) return; // the next sweep picks it up
     if (!SLACK_GENERAL_WEBHOOK_URL) throw new Error('SLACK_GENERAL_WEBHOOK_URL is not set on Render');
-    const payload = celebrationMessage(o.kind, safeSlack(s.full_name, 80), await mentionFor(s), today, { years: o.years, hire_date: s.hire_date, occasion: day });
+    const reel = day === today && reelInQueue(await reelQueue(), o.kind, day);
+    const payload = celebrationMessage(o.kind, safeSlack(s.full_name, 80), await mentionFor(s), today, { years: o.years, hire_date: s.hire_date, occasion: day, reel });
     const r = await sendSlackOnce({ eventKey: `celebrate:${o.kind}:${s.id}:${day}`, destination: 'SMB general', eventType: 'activity', entityId: s.id, webhook: SLACK_GENERAL_WEBHOOK_URL, payload });
     if (r.sent) {
       stats.posted++;

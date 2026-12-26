@@ -15,6 +15,7 @@ import multer from 'multer';
 import { randomUUID } from 'crypto';
 import { registerCalendar } from './calendar.js';
 import { registerCelebrations } from './celebrations.js';
+import { registerGreetings } from './greetings.js';
 import { stampSignedPdf } from './esign.js';
 import { buildSowPdf } from './sow.js';
 import { registerReview } from './review.js';
@@ -1724,6 +1725,8 @@ registerTraining({ app, admin, requireAdmin, sendDmOnce, dmBlocks, PORTAL_URL, d
 
 // ---------- Birthdays / Workiversaries (+500 SMB tokens) + auto-hide terminated staff → server/celebrations.js ----------
 var celebrations = registerCelebrations({ app, admin, requireAdmin, sendSlackOnce, safeSlack, slackUserIdFor, SLACK_BOT_TOKEN, SLACK_GENERAL_WEBHOOK_URL });
+// ---------- Facebook greeting reels feed (read by the Sir Dee reel maker on GitHub) → server/greetings.js ----------
+registerGreetings({ app, admin, slackApi, rateLimit: notificationRateLimit });
 setInterval(()=>celebrations.sweep(), 15*60*1000); // log saver: was 5 min — greetings still land within 15 min of midnight PHT
 setTimeout(()=>celebrations.sweep(), 20000); // once shortly after boot
 
