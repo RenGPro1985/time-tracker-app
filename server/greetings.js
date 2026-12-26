@@ -40,11 +40,10 @@ export function checkToken(token, keys, nowSec = Math.floor(Date.now() / 1000)) 
   return c;
 }
 
-// Last Friday of the month `iso` falls in
-export function lastFriday(iso) {
-  const [y, m] = iso.split('-').map(Number), d = new Date(Date.UTC(y, m, 0));
-  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 2) % 7));
-  return d.toISOString().slice(0, 10);
+// Last day of the month `iso` falls in. The monthly reel goes out then, so late hires and late-month birthdays are included.
+export function lastDay(iso) {
+  const [y, m] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
 }
 // Pure: everyone celebrating in the month of `iso`, in date order (no dates are returned to the caller)
 export function monthCelebrants(staff, iso) {
@@ -106,7 +105,7 @@ export function registerGreetings({ app, admin, slackApi, rateLimit }) {
       const occasions = [];
       for (const s of staff) for (const o of occasionsFor(s, date)) occasions.push({ kind: o.kind, years: o.years || null, ...(await person(s)) });
       let monthly = null;
-      if (date === lastFriday(date) || req.query.monthly === '1') { // monthly=1: asked for by hand (e.g. December 2026)
+      if (date === lastDay(date) || req.query.monthly === '1') { // monthly=1: asked for by hand
         monthly = [];
         for (const x of monthCelebrants(staff, date)) monthly.push({ kind: x.kind, years: x.years || null, ...(await person(x.s)) });
       }
