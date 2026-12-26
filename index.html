@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-26-b68">
+<meta name="smb-build" content="2026-12-26-b69">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -10563,7 +10563,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
       ${startSettingHtml()}
       ${outShare>1/3&&ready.length>=6?'<div class="note">More than a third are Outstanding — ratings may be too generous. Consider recalibrating before release.</div>':''}
       <div style="overflow-x:auto"><table><thead><tr><th>Name</th><th style="text-align:right">Score</th><th>Band</th><th style="text-align:right">Change</th><th style="text-align:right">Current</th><th style="text-align:right">New rate (editable)</th><th style="text-align:right">ROI now → after</th><th>Status</th><th></th></tr></thead><tbody>
-      ${P.sort((a,b)=>(b.sc.total||0)-(a.sc.total||0)).map(x=>`<tr><td><b>${esc(nameOf(x.p.staff_id))}</b><div class="muted" style="font-size:11px;white-space:nowrap">${esc(clientOf(x.p.staff_id))}${(t=>t?` · <span style="color:var(--ink);opacity:.8">${t}</span>`:'')(tenureShort(x.p.staff_id))}</div></td><td class="mono" style="text-align:right">${x.sc.ready?x.sc.total.toFixed(2):'—'}</td><td>${!x.sc.ready?'<span class="muted">not scored</span>':x.p.review_type==='dev'?'<span class="pr-pill pr-dev">Development</span>':`<b style="color:${BAND_COL[x.sc.band]}">${x.sc.band}</b>`}</td>
+      ${P.sort((a,b)=>(b.sc.total||0)-(a.sc.total||0)).map(x=>`<tr><td><a href="#" class="pr-name" data-openeval="${x.p.staff_id}" title="Open this evaluation">${esc(nameOf(x.p.staff_id))}</a><div class="muted" style="font-size:11px;white-space:nowrap">${esc(clientOf(x.p.staff_id))}${(t=>t?` · <span style="color:var(--ink);opacity:.8">${t}</span>`:'')(tenureShort(x.p.staff_id))}</div></td><td class="mono" style="text-align:right">${x.sc.ready?x.sc.total.toFixed(2):'—'}</td><td>${!x.sc.ready?'<span class="muted">not scored</span>':x.p.review_type==='dev'?'<span class="pr-pill pr-dev">Development</span>':`<b style="color:${BAND_COL[x.sc.band]}">${x.sc.band}</b>`}</td>
         <td class="mono" style="text-align:right">${x.sc.ready?(x.sc.pct?'+'+x.sc.pct+'%':'—'):''}${x.sc.overridden?`<div><span class="pr-pill pr-miss" title="${esc(x.p.override_reason||'')}">override · band ${x.sc.bandPct}%</span></div>`:''}</td>
         <td class="mono" style="text-align:right">${x.sc.ready?php(x.sc.current):''}</td><td style="text-align:right;white-space:nowrap">${!x.sc.ready?'':(x.p.finalized_at&&!x.p.applied_at?`<input type="number" step="1" min="${x.sc.current}" value="${x.sc.newRate}" data-newrate="${x.p.staff_id}" data-bandrate="${x.sc.bandRate}" style="width:110px;text-align:right" title="Type an exact new monthly rate">${x.sc.manual?` <a href="#" data-clearrate="${x.p.staff_id}" title="Clear the manual rate">↺</a>`:''}`:`<span class="mono">${php(x.sc.newRate)}</span>`)}${x.sc.manual?'<div><span class="pr-pill pr-miss" title="'+esc(x.p.override_reason||'')+'">manual rate</span></div>':''}</td>
         <td class="mono" style="text-align:right;color:${x.R&&x.R.margin<ROI_FLOOR?'var(--rose)':'inherit'}">${x.R?x.R0.margin.toFixed(1)+'% → '+x.R.margin.toFixed(1)+'%':(x.sc.ready?'<span class="muted">no SMB rate</span>':'')}</td>
@@ -10610,6 +10610,8 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     host.querySelectorAll('[data-pout]').forEach(b=>b.onclick=()=>{if(confirm(`Remove ${nameOf(b.dataset.pout)} from this cycle? Their submitted forms stay but they won't be scored.`))setPart({staff_id:b.dataset.pout,remove:true});});
     host.querySelectorAll('[data-padd-new]').forEach(b=>b.onclick=()=>{const s=staffById(b.dataset.paddNew);const months=s.hire_date?monthsBetween(String(s.hire_date).slice(0,10),D.cycle.tenure_asof):0;setPart({staff_id:s.id,review_type:months>=TENURE_MONTHS?'annual':'dev',peers:[]});});
     if($('prSel')) $('prSel').onchange=()=>{selId=$('prSel').value;render();};
+    /* Results & fee review: click a name → that person's evaluation on Admin scoring */
+    host.querySelectorAll('[data-openeval]').forEach(a=>a.onclick=ev=>{ev.preventDefault();selId=a.dataset.openeval;tab='score';msg='';render();window.scrollTo({top:0});});
     const ed=()=>edits[selId]=edits[selId]||{};
     host.querySelectorAll('[data-adk]').forEach(i=>i.onchange=()=>{const p=D.participants.find(x=>x.staff_id===selId);ed().admin_ratings={...(edits[selId].admin_ratings||p.admin_ratings||{}),[i.dataset.adk]:Number(i.value)};render();});
     if($('prRel')) $('prRel').onchange=()=>{ed().reliability=$('prRel').value===''?null:Number($('prRel').value);render();};
@@ -10661,6 +10663,8 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
   }
   if(!document.getElementById('prMockCss')){const st=document.createElement('style');st.id='prMockCss';st.textContent=`
 .pr-tabs{display:flex;gap:6px;flex-wrap:wrap}
+.pr-name{color:var(--ink);font-weight:700;text-decoration:underline;text-decoration-color:var(--gold);text-underline-offset:3px}
+.pr-name:hover,.pr-name:focus-visible{color:var(--gold)}
 .pr-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
 .pr-q{display:flex;justify-content:space-between;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
 .pr-q>div:first-child{flex:1;min-width:220px}
