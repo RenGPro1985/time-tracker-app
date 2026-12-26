@@ -106,7 +106,7 @@ export function registerGreetings({ app, admin, slackApi, rateLimit }) {
       const occasions = [];
       for (const s of staff) for (const o of occasionsFor(s, date)) occasions.push({ kind: o.kind, years: o.years || null, ...(await person(s)) });
       let monthly = null;
-      if (date === lastFriday(date)) {
+      if (date === lastFriday(date) || req.query.monthly === '1') { // monthly=1: asked for by hand (e.g. December 2026)
         monthly = [];
         for (const x of monthCelebrants(staff, date)) monthly.push({ kind: x.kind, years: x.years || null, ...(await person(x.s)) });
       }
