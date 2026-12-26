@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-26-b70">
+<meta name="smb-build" content="2026-12-26-b71">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -634,7 +634,7 @@ th.eg-new,td.eg-new{background:rgba(242,184,75,.07)}
     <div class="muted" style="font-size:12px;margin-bottom:10px">Moves a shift's login <b>earlier</b> and starts the shift's first activity at that time (if the first activity is a break, a Working block is added before it). Pay still follows the normal rules: time before the scheduled shift start is unpaid unless it is Overtime. Max 3 hours earlier; can't overlap the previous shift; every edit is logged.</div>
     <div class="row" style="gap:10px;flex-wrap:wrap">
       <div style="flex:1;min-width:180px"><label>Staff</label><select id="elStaff" style="width:100%"></select></div>
-      <div style="flex:1.4;min-width:220px"><label>Shift (last 7 days)</label><select id="elShift" style="width:100%"></select></div>
+      <div style="flex:1.4;min-width:220px"><label>Shift (last 30 days)</label><select id="elShift" style="width:100%"></select></div>
     </div>
     <div class="row" style="gap:10px;flex-wrap:wrap;margin-top:10px">
       <div style="flex:1;min-width:150px"><label>Correct login date (PHT)</label><input type="date" id="elDate" style="width:100%"></div>
@@ -5270,7 +5270,8 @@ async function loadCorrections(){
   $('corrTable').querySelectorAll('[data-review]').forEach(b=>b.onclick=()=>openCorrectionReview(b.dataset.review));
 }
 /* ---------- Edit login time (admin): admin_edit_shift_login RPC + shift_login_edits audit ---------- */
-let elShifts=[];
+const EL_DAYS=30; /* how far back Edit login time can reach [Sir Rendy, 2026-12-26] */
+let elShifts=[],elPaid=null; /* elPaid: this staff's PAID cutoff dates; null = could not check */
 function elFmt(iso){return iso?fmtNice(phDate(new Date(iso))).replace(/, \d{4}$/,'')+' '+phTime(new Date(iso)):'Open';}
 function elNewIso(){const d=$('elDate').value,t=$('elTime').value;return d&&t?new Date(`${d}T${t}:00+08:00`).toISOString():null;}
 async function openEditLogin(){
@@ -5285,11 +5286,15 @@ async function loadEditLoginShifts(){
   const sid=$('elStaff').value;elShifts=[];
   if(!sid){$('elShift').innerHTML='<option value="">— pick staff first —</option>';elPreviewUpdate();return;}
   $('elShift').innerHTML='<option value="">Loading…</option>';
-  const from=new Date(Date.now()-7*86400000).toISOString();
-  const {data,error}=await sb.from('shifts').select('*').eq('staff_id',sid).gte('login_at',from).order('login_at',{ascending:false});
+  const from=new Date(Date.now()-EL_DAYS*86400000).toISOString();
+  const [{data,error},pd]=await Promise.all([
+    sb.from('shifts').select('*').eq('staff_id',sid).gte('login_at',from).order('login_at',{ascending:false}),
+    sb.from('paid_cutoffs').select('cutoff_date').eq('staff_id',sid).eq('status','paid').gte('cutoff_date',from.slice(0,10))]);
+  if($('elStaff').value!==sid)return; /* another staff was picked while loading */
+  elPaid=pd.error?null:new Set((pd.data||[]).map(x=>x.cutoff_date));
   if(error){$('elShift').innerHTML=`<option value="">${escapeHtml(error.message)}</option>`;return;}
   elShifts=data||[];
-  $('elShift').innerHTML=elShifts.length?elShifts.map(sh=>`<option value="${sh.id}">${escapeHtml(shiftAnchorDate(sh))} · login ${escapeHtml(phTime(new Date(sh.login_at)))} → ${sh.logout_at?escapeHtml(phTime(new Date(sh.logout_at))):'still open'}</option>`).join(''):'<option value="">No shifts in the last 7 days</option>';
+  $('elShift').innerHTML=elShifts.length?elShifts.map(sh=>`<option value="${sh.id}">${escapeHtml(shiftAnchorDate(sh))} · login ${escapeHtml(phTime(new Date(sh.login_at)))} → ${sh.logout_at?escapeHtml(phTime(new Date(sh.logout_at))):'still open'}</option>`).join(''):'<option value="">No shifts in the last '+EL_DAYS+' days</option>';
   elShiftChanged();
 }
 function elShiftChanged(){
@@ -5302,19 +5307,26 @@ function elShiftChanged(){
   }
   elPreviewUpdate();
 }
+/* '' when the shift's cutoff is still open; otherwise a warning (PAID payouts are frozen, so the edit won't change them) */
+function elPaidWarn(sh){
+  if(!elPaid)return 'Could not check if this cutoff is already PAID';
+  const cut=payoutCutoffFor(semiPeriod(shiftAnchorDate(sh)).end);
+  return elPaid.has(cut)?`The ${fmtNice(cut)} payout for this shift is already PAID, so this edit will not change what was paid`:'';
+}
 function elPreviewUpdate(){
   const sh=elShifts.find(x=>x.id===$('elShift').value),iso=elNewIso(),el=$('elPreview');
   if(!sh){el.textContent='';return;}
   const c=shiftClientFor(sh),w=c&&shiftWindowFor(c,shiftAnchorDate(sh,c));
   const sched=w?` · scheduled start ${phTime(w.start)} PHT`:'';
-  if(!iso){el.innerHTML=`Current login: <b>${escapeHtml(elFmt(sh.login_at))}</b>${sched}`;return;}
+  const pw=elPaidWarn(sh),paidNote=pw?`<div style="color:var(--gold);margin-top:4px">⚠ ${escapeHtml(pw)}.</div>`:'';
+  if(!iso){el.innerHTML=`Current login: <b>${escapeHtml(elFmt(sh.login_at))}</b>${sched}${paidNote}`;return;}
   const diff=Math.round((new Date(sh.login_at)-new Date(iso))/60000);
   let warn='';
   if(diff<=0)warn=' <span style="color:var(--rose)">— must be earlier than the current login</span>';
   else if(diff>180)warn=' <span style="color:var(--rose)">— more than 3 hours earlier is not allowed</span>';
   else if(new Date(iso)>new Date())warn=' <span style="color:var(--rose)">— cannot be in the future</span>';
   else if(w&&new Date(iso)<w.start)warn=' <span style="color:var(--gold)">— before the scheduled start: that part is unpaid unless it is Overtime</span>';
-  el.innerHTML=`Login <b>${escapeHtml(elFmt(sh.login_at))}</b> → <b>${escapeHtml(elFmt(iso))}</b> (${diff>0?diff+' min earlier':'not earlier'})${sched}${warn}`;
+  el.innerHTML=`Login <b>${escapeHtml(elFmt(sh.login_at))}</b> → <b>${escapeHtml(elFmt(iso))}</b> (${diff>0?diff+' min earlier':'not earlier'})${sched}${warn}${paidNote}`;
 }
 async function saveEditLogin(){
   const sh=elShifts.find(x=>x.id===$('elShift').value),iso=elNewIso(),reason=$('elReason').value.trim();
@@ -5322,7 +5334,8 @@ async function saveEditLogin(){
   if(!iso){$('elMsg').textContent='Enter the correct login date and time.';return;}
   if(reason.length<3){$('elMsg').textContent='Please enter a reason.';return;}
   const name=(staffList.find(s=>s.id===sh.staff_id)||{}).full_name||'this staff member';
-  if(!confirm(`Change ${name}'s login from ${elFmt(sh.login_at)} to ${elFmt(iso)} PHT?`))return;
+  const pw=elPaidWarn(sh);
+  if(!confirm(`Change ${name}'s login from ${elFmt(sh.login_at)} to ${elFmt(iso)} PHT?${pw?`\n\n⚠ ${pw}.`:''}`))return;
   $('elSave').disabled=true;$('elMsg').textContent='Saving…';
   try{
     const {data,error}=await sb.rpc('admin_edit_shift_login',{p_shift_id:sh.id,p_new_login:iso,p_reason:reason});
