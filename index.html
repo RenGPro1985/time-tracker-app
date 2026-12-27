@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-27-b72">
+<meta name="smb-build" content="2026-12-27-b73">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -2937,7 +2937,60 @@ async function runLedger(){
     ledgerRows=ledgerRows.filter(r=>{const st=staffList.find(x=>x.id===r.staffId);if(!ncHideNow(st))return true;
       return Math.abs(Number(r.total)||0)>0.004||ledgerKeepInactive({...st,active:false,termination_date:null},start,end,ctx);});}
   renderLedgerTable(start,end);
+  LedgerView.ran(start,end,fc,fs);
 }
+/* ---------- Static last-Run view (admin) [Rendy 2026-12-27]: the last Run is kept in this browser
+   and shown again when the Ledger is opened after a page refresh, instead of downloading the period
+   again. Safety: PAID never uses an old view. If the view was restored, or its Run is older than
+   FRESH_MIN minutes, ticking PAID / Mark all as paid runs the Ledger first, so the confirm dialog
+   and the frozen snapshot always use current figures. The saved copy is deleted on sign-out. ---------- */
+const LedgerView={FRESH_MIN:15,cur:null,restored:false,
+  db(){return new Promise((res,rej)=>{try{const q=indexedDB.open('smb-ledger',1);q.onupgradeneeded=()=>q.result.createObjectStore('view');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);}catch(e){rej(e);}});},
+  async store(mode,fn){const db=await this.db();try{return await new Promise((res,rej)=>{const tx=db.transaction('view',mode),q=fn(tx.objectStore('view'));tx.oncomplete=()=>res(q.result);tx.onerror=tx.onabort=()=>rej(tx.error);});}finally{db.close();}},
+  async ran(start,end,fc,fs){
+    if(!me||me.role!=='admin')return;
+    this.cur={at:Date.now(),start,end,fc,fs};this.restored=false;this.paint();
+    if(!LedgerLoadGuard.ok())return; // never keep an incomplete load
+    const run=LedgerLoadGuard.run,v={...this.cur,rows:ledgerRows,detail:ledgerDetailRows,ackBy:ledgerAckByStaff,sentEarly:sentEarlyByStaff,yeb:window.__yebTrueupByStaff||null};
+    try{await window.__lgAckLoad;if(run!==LedgerLoadGuard.run)return;v.acks=window.TsAck?.snap?.()||null;await this.store('readwrite',o=>o.put(v,String(me.id)));}catch(e){console.warn('ledger view not saved:',e);}
+  },
+  async open(){
+    if(!me||me.role!=='admin')return;
+    if(this.cur){this.filters();this.paint();return;}
+    const run=LedgerLoadGuard.run;let v=null;
+    try{v=await this.store('readonly',o=>o.get(String(me.id)));}catch(e){}
+    if(run!==LedgerLoadGuard.run||this.cur)return; // Run was pressed meanwhile
+    if(!v||!Array.isArray(v.rows)||![...$('lgPeriod').options].some(o=>o.value===v.start+'|'+v.end)){this.paint();return;}
+    try{
+      ledgerRows=v.rows;ledgerDetailRows=v.detail||[];ledgerAckByStaff=v.ackBy||{};sentEarlyByStaff=v.sentEarly||{};window.__yebTrueupByStaff=v.yeb;
+      this.cur={at:v.at,start:v.start,end:v.end,fc:v.fc,fs:v.fs};this.restored=true;
+      this.filters();renderLedgerTable(v.start,v.end,v.acks||{acks:[]});
+    }catch(e){console.warn('ledger view not restored:',e);ledgerRows=[];ledgerDetailRows=[];this.cur=null;this.restored=false;
+      $('ledgerTable').innerHTML='<tr><td colspan="28" class="muted">Press Run to load the ledger.</td></tr>';updatePayAllButton();}
+    this.paint();
+  },
+  filters(){const c=this.cur;if(!c)return;$('lgPeriod').value=c.start+'|'+c.end;$('lgClient').value=c.fc||'';refreshLedgerStaff();$('lgStaff').value=c.fs||'';},
+  old(){return !!this.cur&&(this.restored||Date.now()-this.cur.at>this.FRESH_MIN*60000);},
+  /* true = figures are current; false = they could not be loaded, so do not open PAID */
+  async fresh(){
+    if(!this.old())return true;
+    this.filters();this.paint('Getting the latest figures before PAID…');
+    const before=this.cur;
+    try{await runLedger();}catch(e){this.paint();alert('Could not load the latest figures: '+e.message);return false;}
+    if(this.cur===before){this.paint();return false;}
+    if(!LedgerLoadGuard.ok()){alert('Some payroll data failed to load, so PAID is blocked. Press Run again, then mark PAID.');return false;}
+    return true;
+  },
+  async clear(){try{await this.store('readwrite',o=>o.clear());}catch(e){}},
+  paint(busy){
+    let b=$('lgViewNote');
+    if(!b){const anchor=$('ledgerTable')?.closest('.sticky-scroll')||$('ledgerTable')?.closest('table');if(!anchor||!anchor.parentNode)return;
+      b=document.createElement('div');b.id='lgViewNote';b.className='muted';b.style.cssText='font-size:12px;margin:0 0 8px';anchor.parentNode.insertBefore(b,anchor);}
+    if(busy){b.textContent='⏳ '+busy;return;}
+    const c=this.cur;if(!c){b.textContent='';return;}
+    b.innerHTML=`📌 Last Run: <b>${escapeHtml(new Date(c.at).toLocaleString('en-US',{timeZone:'Asia/Manila',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</b>${this.restored?' (saved view)':''} · stays as is until you press <b>Run</b>, save an amount or mark PAID.`;
+  }
+};
 /* value===null means this field doesn't apply to the current payout cutoff (e.g. Completion
    Bonus on an end-of-month payout) — shown as a plain dash, no input, nothing saved there. */
 function extraCellHtml(r,fieldKey){
@@ -3070,10 +3123,13 @@ function wireSentEarlyCheckboxes(){
 let payConfirmTarget=null;
 function wirePaidCheckboxes(){
   $('ledgerTable').querySelectorAll('input.paid-cb').forEach(cb=>{
-    cb.onchange=()=>{
+    cb.onchange=async()=>{
       if(!cb.checked)return; // no direct uncheck path exists — nothing to do if somehow unchecked
+      const wasOld=LedgerView.old();
+      if(wasOld){cb.disabled=true;if(!await LedgerView.fresh()){cb.checked=false;cb.disabled=false;return;}}
       const r=ledgerRows.find(x=>x.staffId===cb.dataset.staff&&x.cutoffIso===cb.dataset.cutoff);
       if(!r){cb.checked=false;return;}
+      if(wasOld&&(r.paid||!paidOpenState(r).open)){alert(r.paid?`${r.name} is already marked ${paidStatusLabel(r)} for this cutoff.`:paidOpenState(r).why);return;}
       cb.checked=false; // stays unchecked until the confirm dialog is accepted
       payConfirmTarget=r;
       $('payConfirmDetail').innerHTML=`<b>${escapeHtml(r.name)}</b> — cutoff ${fmtNice(r.cutoffIso)} (${r.phase==='mid'?'15th':'End of month'})<br>
@@ -3132,7 +3188,8 @@ function payAllRefreshTotals(){
   $('payAllYes').disabled=!picked.length||payAllBusy;
   $('payAllToggle').checked=boxes.length>0&&picked.length===boxes.length;
 }
-function openPayAll(){
+async function openPayAll(){
+  if(LedgerView.old()){const b=$('lgMarkAllPaid');b.disabled=true;const ok=await LedgerView.fresh();updatePayAllButton();if(!ok)return;}
   const rows=payAllEligibleRows();
   if(!LedgerLoadGuard.ok()){alert('Some payroll data failed to load, so PAID is blocked. Press Run again, then mark PAID.');return;}
   if(!rows.length){alert('There are no unpaid rows to mark in this view.');return;}
@@ -3204,7 +3261,7 @@ function renderNdCapBanner(){
   if(window.__ndCapAlerted!==key){window.__ndCapAlerted=key;try{console.warn('[ND cap]',hit.map(r=>r.name));}catch(e){}
     if(typeof toast==='function')toast(`⛔ ${hit.length} staff hit the ₱${ND_PAY_CAP} ND cap: ${hit.map(r=>r.name).join(', ')}`);}
 }
-function renderLedgerTable(start,end){
+function renderLedgerTable(start,end,savedAcks){
   setTimeout(renderNdCapBanner,0);
   {const reg=ledgerRows.reduce((a,r)=>a+(Number(r.regularHrs)||0),0),nd=ledgerRows.reduce((a,r)=>a+(Number(r.nightHrs)||0),0),ndPay=ledgerRows.reduce((a,r)=>a+(Number(r.nightPremium)||0),0),ot=ledgerRows.reduce((a,r)=>a+(Number(r.otHrs)||0),0),n=new Set(ledgerRows.map(r=>r.staffId)).size,f2=v=>v.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});
    /* Same hours formula as SMB PH Earning (regularHrs+otHrs). Night-diff hours are a subset, PCH/PTO is paid in days. */
@@ -3218,7 +3275,7 @@ function renderLedgerTable(start,end){
     +`<td class="mono" style="color:var(--gold);font-weight:600">${r.total.toFixed(2)}</td>`
     +(window.TsAck?TsAck.cell(r):'')+sentEarlyCellHtml(r)+paidCellHtml(r)+`</tr>`).join(''):`<tr><td colspan="${me.role==='admin'?28:27}" class="muted">No staff match this filter. Press Run.</td></tr>`;
   if($('lgSentEarlyTh'))$('lgSentEarlyTh').classList.toggle('hide',me.role!=='admin');
-  window.TsAck?.afterLedger(start,end); // timesheet acknowledgement column + banner [2026-10-23]
+  window.__lgAckLoad=window.TsAck?.afterLedger(start,end,savedAcks); // timesheet acknowledgement column + banner [2026-10-23]
   wirePaidCheckboxes();wireSentEarlyCheckboxes();renderSentEarlyBanner();renderLedgerLoadBanner();updatePayAllButton();window.SalaryQR?.afterLedger();window.PayBank?.refresh(end);
   $('ledgerTable').querySelectorAll('input.ledger-extra').forEach(inp=>{
     const baseline=inp.value;
@@ -3334,7 +3391,7 @@ $('npBtn').onclick = async () => {
   await start();
 };
 
-$('logoutAccount').onclick = async () => { await sb.auth.signOut(); location.reload(); };
+$('logoutAccount').onclick = async () => { await LedgerView.clear(); await sb.auth.signOut(); location.reload(); };
 
 /* ---- change my own password (works for temp-password accounts) ---- */
 $('changePwBtn').onclick = () => { $('cpA').value=''; $('cpB').value=''; $('cpMsg').textContent=''; $('pwOverlay').style.display='flex'; $('cpA').focus(); };
@@ -3637,7 +3694,7 @@ function go(v){
   if(v==='v-sheets'){initSheetFilters();}
   if(v==='v-adherence'){initAdherenceFilters();} 
   if(v==='v-corr'){loadCorrections();}
-  if(v==='v-ledger'){initLedgerFilters();window.StaffCompletion?.init();} if(v==='v-invoice'){initInvoiceFilters();}
+  if(v==='v-ledger'){initLedgerFilters();LedgerView.open();window.StaffCompletion?.init();} if(v==='v-invoice'){initInvoiceFilters();}
   if(v==='v-earning'){initEarningFilters();}
   if(v==='v-cbonus'){window.CompletionBonus?.init();}
   if(v==='v-incentive'){window.GameAwards?.initAdmin();}
@@ -13794,10 +13851,11 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     if(a.status==='issue') return `<span class="tsa-pill tsa-is" title="${esc(a.issue_text||'')}">⚠️ Issue</span> <span class="muted" title="${esc(a.issue_text||'')}">${a.issue_date?esc(shortD(a.issue_date))+': ':''}"${esc(String(a.issue_text||'').slice(0,40))}${String(a.issue_text||'').length>40?'…':''}"</span>${ask}${window.B23?B23.ledgerClip(a):''}`;
     return `<span class="tsa-pill tsa-wt">⏳ Waiting</span> <span class="muted">${a.sent_at?'DM '+esc(when(a.sent_at)):'DM pending'}${Number(a.round)>1?' · round '+a.round:''}</span>`;
   }
-  async function afterLedger(start,end){
+  async function afterLedger(start,end,saved){
     const th=$('lgTsAckTh'); if(th) th.classList.toggle('hide',!isAdm());
     if(!isAdm()) return;
     ledgerStart=start;
+    if(saved){ ledgerAcks=saved.acks||[]; if(window.B23) B23.ackFiles=saved.files||{}; paintLedger(); return; } // static view: never resets acks from old hours
     const {data,error}=await sb.from('timesheet_acks').select('*').eq('period_start',start).range(0,1999);
     if(start!==ledgerStart) return;
     if(error){ ledgerAcks=[]; paintLedger(); return; }
@@ -13885,7 +13943,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     loadMine();
     setInterval(()=>{ if(!document.hidden) loadMine(); },60*60000) /* timer-only mode 2026-12-01: was 15 min; weekly ratings rarely change mid-shift */;
   }
-  window.TsAck={onStart,loadMine,cell,afterLedger,_state:()=>({mine,mineCalc,ledgerAcks})};
+  window.TsAck={snap:()=>({acks:[...ledgerAcks],files:window.B23?.ackFiles||{}}),onStart,loadMine,cell,afterLedger,_state:()=>({mine,mineCalc,ledgerAcks})};
 })();
 /* request / correction decisions → Bagani DM right away */
 (function(){
