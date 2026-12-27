@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-26-b71">
+<meta name="smb-build" content="2026-12-27-b72">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -459,6 +459,8 @@ th.eg-new,td.eg-new{background:rgba(242,184,75,.07)}
 .fa-hl td{background:rgba(242,194,107,.07)}
 .nd-capped{background:rgba(229,72,77,.22)!important;color:#E5484D!important;font-weight:700;outline:1px solid #E5484D;outline-offset:-1px}
 .nd-capped-row>td.sticky-col,.nd-capped-row>td.sticky-col b{color:#E5484D!important}
+/* PAID = green name on the admin Contractor Ledger [Rendy 2026-12-27]. Wins over the red ND-cap name; the capped pay cell stays red. */
+#ledgerTable tr.paid-row>td.sticky-col>b{color:#4ADE80!important}
 
 /* ===== Live Status manual refresh bar (Rendy 2026-11-22, Supabase egress fix) ===== */
 .ls-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--card2);border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin-bottom:12px;transition:border-color .3s,background .3s}
@@ -3208,7 +3210,7 @@ function renderLedgerTable(start,end){
    /* Same hours formula as SMB PH Earning (regularHrs+otHrs). Night-diff hours are a subset, PCH/PTO is paid in days. */
    const lh=$('lgHours'); if(lh) lh.innerHTML=`<div style="display:flex;gap:18px;flex-wrap:wrap"><div><div class="muted" style="font-size:11px">Total Billable Hours</div><b class="mono" style="color:var(--ink);font-size:16px">${f2(reg+ot)}</b></div><div title="Extended-Hours Fee Differential (Night Diff) hours, 10PM–6AM PHT. Already inside Total Billable Hours — not extra hours."><div class="muted" style="font-size:11px">ND Total (hrs)</div><b class="mono" style="color:#9B7EDE;font-size:16px">${f2(nd)}</b><div class="muted" style="font-size:11px">₱${f2(ndPay)} ND pay</div></div></div><div class="muted" style="font-size:11px;margin-top:4px">Contracted ${f2(reg)} + Extended ${f2(ot)} · ${n} staff · ND is part of billable hours</div>`;}
   const grand=ledgerRows.reduce((a,r)=>a+r.total,0);$('lgTotal').textContent='₱'+grand.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});$('lgRangeLabel').textContent=start&&end?`${fmtNice(start)} – ${fmtNice(end)}`:'—';
-  $('ledgerTable').innerHTML=ledgerRows.length?ledgerRows.map(r=>`<tr${me.role==='admin'&&r.ndCapped?' class="nd-capped-row"':''}${me.role==='admin'&&sentEarlyRec(r)&&!(r.paid&&r.paid.status==='paid')?' style="background:rgba(242,184,75,.07)"':''}><td class="sticky-col">${window.SalaryQR?SalaryQR.nameCell(r.staffId,r.name):`<b>${escapeHtml(r.name)}</b>`}${ledgerInactiveTag(r.staffId)}${ncTag(r.staffId)}</td><td class="muted">${escapeHtml(r.client)}</td><td class="mono">${r.monthly.toFixed(2)}</td><td class="mono">${r.regularHrs.toFixed(2)}</td><td class="mono" style="color:#9B7EDE">${r.nightHrs.toFixed(2)}</td><td class="mono" style="color:#5B8DEF">${r.otHrs.toFixed(2)}</td><td class="mono">${r.regularPay.toFixed(2)}</td>${me.role==='admin'&&r.ndCapped?`<td class="mono nd-capped" title="Capped at ₱${ND_PAY_CAP.toFixed(2)} this cutoff (uncapped: ₱${Number(r.nightPremiumRaw||r.nightPremium).toFixed(2)})">${r.nightPremium.toFixed(2)} ⛔</td>`:`<td class="mono">${r.nightPremium.toFixed(2)}</td>`}<td class="mono">${r.otPay.toFixed(2)}</td><td class="mono">${r.pchPtoDays}</td><td class="mono" style="color:var(--teal)">${r.pchPtoPay.toFixed(2)}</td>`
+  $('ledgerTable').innerHTML=ledgerRows.length?ledgerRows.map(r=>`<tr class="${me.role==='admin'&&r.ndCapped?'nd-capped-row ':''}${me.role==='admin'&&r.paid&&r.paid.status==='paid'?'paid-row':''}"${me.role==='admin'&&sentEarlyRec(r)&&!(r.paid&&r.paid.status==='paid')?' style="background:rgba(242,184,75,.07)"':''}><td class="sticky-col">${window.SalaryQR?SalaryQR.nameCell(r.staffId,r.name):`<b>${escapeHtml(r.name)}</b>`}${ledgerInactiveTag(r.staffId)}${ncTag(r.staffId)}</td><td class="muted">${escapeHtml(r.client)}</td><td class="mono">${r.monthly.toFixed(2)}</td><td class="mono">${r.regularHrs.toFixed(2)}</td><td class="mono" style="color:#9B7EDE">${r.nightHrs.toFixed(2)}</td><td class="mono" style="color:#5B8DEF">${r.otHrs.toFixed(2)}</td><td class="mono">${r.regularPay.toFixed(2)}</td>${me.role==='admin'&&r.ndCapped?`<td class="mono nd-capped" title="Capped at ₱${ND_PAY_CAP.toFixed(2)} this cutoff (uncapped: ₱${Number(r.nightPremiumRaw||r.nightPremium).toFixed(2)})">${r.nightPremium.toFixed(2)} ⛔</td>`:`<td class="mono">${r.nightPremium.toFixed(2)}</td>`}<td class="mono">${r.otPay.toFixed(2)}</td><td class="mono">${r.pchPtoDays}</td><td class="mono" style="color:var(--teal)">${r.pchPtoPay.toFixed(2)}</td>`
     +extraCellHtml(r,'completion_bonus')+extraCellHtml(r,'relationship_bonus')+extraCellHtml(r,'meal_allowance')+extraCellHtml(r,'statutory_allowance')+extraCellHtml(r,'workspace_allowance')+extraCellHtml(r,'scope_differential')+extraCellHtml(r,'adhoc_project_fee')+extraCellHtml(r,'incentive_award')+extraCellHtml(r,'reimbursable_expenses')+extraCellHtml(r,'other_fee_items')
     +`<td class="mono" style="color:var(--teal)">${r.addonSubtotal.toFixed(2)}</td>`
     +extraCellHtml(r,'fee_advance')+extraCellHtml(r,'adjustments')
