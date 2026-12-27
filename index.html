@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-27-b73">
+<meta name="smb-build" content="2026-12-27-b74">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -2945,18 +2945,40 @@ async function runLedger(){
    FRESH_MIN minutes, ticking PAID / Mark all as paid runs the Ledger first, so the confirm dialog
    and the frozen snapshot always use current figures. The saved copy is deleted on sign-out. ---------- */
 const LedgerView={FRESH_MIN:15,cur:null,restored:false,
+  /* Auto-refresh after time changes [Rendy 2026-12-27]: approving a time log correction (or editing /
+     adding / deleting / merging / undoing a shift) records its date here. The Ledger then Runs by itself
+     the next time it is opened, once for any number of corrections, and only if a date is in the
+     period on view. '*' = date unknown, always refresh. */
+  dirtyKey(){return 'smbLedgerDirty:'+(me?me.id:'');},
+  dirty(){try{return JSON.parse(localStorage.getItem(this.dirtyKey())||'[]');}catch(e){return this.mem||[];}},
+  setDirty(a){this.mem=a;try{a.length?localStorage.setItem(this.dirtyKey(),JSON.stringify(a)):localStorage.removeItem(this.dirtyKey());}catch(e){}},
+  timeChanged(dates){
+    if(!me||me.role!=='admin')return;
+    const d=(dates||[]).filter(Boolean);
+    this.setDirty([...new Set(this.dirty().concat(d.length?d:['*']))]);
+  },
+  needsRun(){const c=this.cur;return !!c&&this.dirty().some(d=>d==='*'||(d>=addDays(c.start,-1)&&d<=addDays(c.end,1)));}, // ±1 day: overnight shifts
+  async autoRun(){
+    if(!this.needsRun())return;
+    this.filters();this.paint('Time logs changed. Updating the ledger…');
+    try{await runLedger();}catch(e){console.warn('ledger auto-refresh:',e);}
+    if(this.needsRun())this.paint();
+    else{const b=$('lgViewNote');if(b)b.insertAdjacentHTML('beforeend',' <span style="color:var(--teal)">✓ Updated automatically after your time log changes.</span>');}
+  },
   db(){return new Promise((res,rej)=>{try{const q=indexedDB.open('smb-ledger',1);q.onupgradeneeded=()=>q.result.createObjectStore('view');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);}catch(e){rej(e);}});},
   async store(mode,fn){const db=await this.db();try{return await new Promise((res,rej)=>{const tx=db.transaction('view',mode),q=fn(tx.objectStore('view'));tx.oncomplete=()=>res(q.result);tx.onerror=tx.onabort=()=>rej(tx.error);});}finally{db.close();}},
   async ran(start,end,fc,fs){
     if(!me||me.role!=='admin')return;
-    this.cur={at:Date.now(),start,end,fc,fs};this.restored=false;this.paint();
+    this.cur={at:Date.now(),start,end,fc,fs};this.restored=false;
+    if(LedgerLoadGuard.ok())this.setDirty([]);
+    this.paint();
     if(!LedgerLoadGuard.ok())return; // never keep an incomplete load
     const run=LedgerLoadGuard.run,v={...this.cur,rows:ledgerRows,detail:ledgerDetailRows,ackBy:ledgerAckByStaff,sentEarly:sentEarlyByStaff,yeb:window.__yebTrueupByStaff||null};
     try{await window.__lgAckLoad;if(run!==LedgerLoadGuard.run)return;v.acks=window.TsAck?.snap?.()||null;await this.store('readwrite',o=>o.put(v,String(me.id)));}catch(e){console.warn('ledger view not saved:',e);}
   },
   async open(){
     if(!me||me.role!=='admin')return;
-    if(this.cur){this.filters();this.paint();return;}
+    if(this.cur){this.filters();this.paint();return this.autoRun();}
     const run=LedgerLoadGuard.run;let v=null;
     try{v=await this.store('readonly',o=>o.get(String(me.id)));}catch(e){}
     if(run!==LedgerLoadGuard.run||this.cur)return; // Run was pressed meanwhile
@@ -2968,9 +2990,10 @@ const LedgerView={FRESH_MIN:15,cur:null,restored:false,
     }catch(e){console.warn('ledger view not restored:',e);ledgerRows=[];ledgerDetailRows=[];this.cur=null;this.restored=false;
       $('ledgerTable').innerHTML='<tr><td colspan="28" class="muted">Press Run to load the ledger.</td></tr>';updatePayAllButton();}
     this.paint();
+    return this.autoRun();
   },
   filters(){const c=this.cur;if(!c)return;$('lgPeriod').value=c.start+'|'+c.end;$('lgClient').value=c.fc||'';refreshLedgerStaff();$('lgStaff').value=c.fs||'';},
-  old(){return !!this.cur&&(this.restored||Date.now()-this.cur.at>this.FRESH_MIN*60000);},
+  old(){return !!this.cur&&(this.restored||this.needsRun()||Date.now()-this.cur.at>this.FRESH_MIN*60000);},
   /* true = figures are current; false = they could not be loaded, so do not open PAID */
   async fresh(){
     if(!this.old())return true;
@@ -2988,7 +3011,7 @@ const LedgerView={FRESH_MIN:15,cur:null,restored:false,
       b=document.createElement('div');b.id='lgViewNote';b.className='muted';b.style.cssText='font-size:12px;margin:0 0 8px';anchor.parentNode.insertBefore(b,anchor);}
     if(busy){b.textContent='⏳ '+busy;return;}
     const c=this.cur;if(!c){b.textContent='';return;}
-    b.innerHTML=`📌 Last Run: <b>${escapeHtml(new Date(c.at).toLocaleString('en-US',{timeZone:'Asia/Manila',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</b>${this.restored?' (saved view)':''} · stays as is until you press <b>Run</b>, save an amount or mark PAID.`;
+    b.innerHTML=`📌 Last Run: <b>${escapeHtml(new Date(c.at).toLocaleString('en-US',{timeZone:'Asia/Manila',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</b>${this.restored?' (saved view)':''} · stays as is until you press <b>Run</b>, save an amount, mark PAID or change time logs.${this.needsRun()?' <b style="color:var(--gold)">⚠ Time logs changed since. Press Run.</b>':''}`;
   }
 };
 /* value===null means this field doesn't apply to the current payout cutoff (e.g. Completion
@@ -5402,6 +5425,7 @@ async function saveEditLogin(){
       const m=String(error.message||'');
       throw new Error(/admin_edit_shift_login|schema cache|does not exist/i.test(m)&&!/Shift not found/.test(m)?'The Edit-login SQL has not been run yet. Run edit_login_time.sql in the Supabase SQL Editor.':m);
     }
+    LedgerView.timeChanged([phDate(new Date(sh.login_at)),phDate(new Date(iso))]);
     $('elMsg').innerHTML=`<span style="color:var(--teal)">✓ Saved — ${escapeHtml((data&&data.action)||'login updated')}.</span>`;
     $('elReason').value='';
     await loadEditLoginShifts();loadEditLoginHistory();
@@ -5665,6 +5689,7 @@ async function applyCorrectionResolution(status){
     }
     const {error}=await sb.rpc('resolve_time_correction',args);
     if(error){$('corrReviewMsg').textContent=error.message;return;}
+    LedgerView.timeChanged([corr.target_date]);
   }
   closeCorrectionReview(); await loadCorrections();
 }
@@ -14168,6 +14193,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     try{
       const {data,error}=await sb.rpc('admin_edit_shift_logout',{p_shift_id:p.sh.id,p_new_logout:p.iso,p_reason:reason,p_fill_gap:!!(p.gap&&$id('eoGap').checked)});
       if(error){ const m=String(error.message||''); throw new Error(/admin_edit_shift_logout|schema cache|does not exist/i.test(m)?'Run the Oct 23 SQL first (Supabase SQL Editor).':m); }
+      LedgerView.timeChanged([phDate(new Date(p.sh.login_at))]);
       msg.innerHTML=`<span class="b23-ok">✓ Saved: ${esc((data&&data.action)||'logout updated')}.</span>`;
       $id('eoReason').value=''; kickDm(); await eoLoadShifts(); eoHistory();
     }catch(e){ msg.innerHTML=`<span class="b23-bad">${esc(e.message)}</span>`; }
@@ -14270,6 +14296,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     try{
       const {data,error}=await sb.rpc('admin_add_shifts',{p_staff:s.id,p_rows:rows,p_reason:reason});
       if(error){ const m=String(error.message||''); throw new Error(/admin_add_shifts|schema cache|does not exist/i.test(m)?'Run the Oct 23 SQL first (Supabase SQL Editor).':m); }
+      LedgerView.timeChanged(pick.map(x=>x.d));
       const add=(data&&data.added)||[], sk=(data&&data.skipped)||[];
       msg.innerHTML=`<span class="b23-ok">✓ Added ${add.length} shift${add.length===1?'':'s'}.</span>`+(sk.length?` <span class="b23-warn">Skipped ${sk.length}: ${sk.map(x=>esc(fmtNice(phDate(new Date(x.login))))+' ('+esc(x.why)+')').join(', ')}</span>`:'');
       $id('asReason').value=''; kickDm(); await asBuild(); asHistory();
@@ -14540,7 +14567,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
   function errMsg(e){ const m=String((e&&e.message)||e||''); return /admin_(delete_shift|merge_shifts|deduct_time|shift_tool_undo)|schema cache|does not exist/i.test(m)&&!/Shift not found/.test(m)?'Run shift_tools.sql in the Supabase SQL Editor first.':m; }
   async function call(fn,args,msgId,btnId,okText){
     const msg=g(msgId), btn=g(btnId); btn.disabled=true; msg.innerHTML='<span class="muted">Saving…</span>';
-    try{ const {data,error}=await sb.rpc(fn,args); if(error) throw error; msg.innerHTML=`<span class="st-ok">✓ ${E(okText(data||{}))}</span>`; return true; }
+    try{ const {data,error}=await sb.rpc(fn,args); if(error) throw error; LedgerView.timeChanged(); msg.innerHTML=`<span class="st-ok">✓ ${E(okText(data||{}))}</span>`; return true; }
     catch(e){ msg.innerHTML=`<span class="st-bad">${E(errMsg(e))}</span>`; return false; }
     finally{ btn.disabled=false; }
   }
@@ -14582,6 +14609,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
       b.disabled=true;
       const {error}=await sb.rpc('admin_shift_tool_undo',{p_log_id:b.dataset.stundo});
       if(error){ alert(errMsg(error)); b.disabled=false; return; }
+      LedgerView.timeChanged();
       await history(); if(g('stStaff').value) loadShifts(g('stShift').value);
     });
   }
