@@ -20,6 +20,7 @@ import { stampSignedPdf } from './esign.js';
 import { buildSowPdf } from './sow.js';
 import { registerReview } from './review.js';
 import { registerOffice } from './office.js';
+import { registerDevice } from './device.js';
 import { registerPmEval } from './pmeval.js';
 import { registerDriveBackup } from './drivebackup.js';
 import { registerCoe } from './coe.js';
@@ -1711,6 +1712,8 @@ var calendar = registerCalendar({ app, admin, requireAdmin, requireActiveUser, s
 var review = registerReview({ app, admin, requireAdmin, requireActiveUser, sendDmOnce, dmBlocks, PORTAL_URL });
 // ---------- Office Necessities → server/office.js ----------
 registerOffice({ app, admin, requireAdmin, requireActiveUser, sendDmOnce, dmBlocks, PORTAL_URL, upload, BUCKET: PORTAL_BUCKET });
+// ---------- Phone pass requests: Slack DM to admins → server/device.js ----------
+registerDevice({ app, admin, requireActiveUser, sendDmOnce, dmBlocks, safeSlack, PORTAL_URL });
 // ---------- PM Evaluation (staff rate the PM, portal and games; anonymous results) → server/pmeval.js ----------
 var pmEval = registerPmEval({ app, admin, requireAdmin, requireActiveUser, sendSlackOnce, PORTAL_URL, SLACK_GENERAL_WEBHOOK_URL });
 setInterval(()=>pmEval.sweep(), 30*60*1000); // reminders at shift open on the round's reminder days
