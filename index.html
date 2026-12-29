@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-29-b76">
+<meta name="smb-build" content="2026-12-29-b77">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -5996,11 +5996,22 @@ async function createLeaveDays(r){
       if(ids.length){ await sb.from('leave_days').delete().in('request_id',ids); await sb.from('requests').delete().in('id',ids); }
     }catch(_){}
   }
+  /* PTO also beats an Unpaid Client Holiday the staff filed themselves (Rose, 12/24/2026): that UCH held the
+     unique(staff_id,date) slot, so the approved PTO was silently dropped and never paid. [Rendy, 2026-12-29] */
+  if(r.type==='pto'){
+    const {error:ue}=await sb.from('leave_days').delete().eq('staff_id',r.staff_id).eq('type','uch').in('date',days);
+    if(ue) console.warn('clear UCH for PTO:',ue.message);
+  }
   const {error}=await sb.from('leave_days').upsert(rows,{onConflict:'staff_id,date',ignoreDuplicates:true});
   if(error){
     if(isMissingTableError(error)) alert('Request approved, but the leave_days table isn\'t set up on this database yet — ask an admin to run the leave_days migration in the Supabase SQL Editor.');
     else alert('Request approved, but marking the leave days failed: '+error.message);
+    return;
   }
+  /* Never drop a day silently: say so if another leave still holds one of these dates. */
+  const {data:held,error:he}=await sb.from('leave_days').select('date,type,request_id').eq('staff_id',r.staff_id).in('date',days);
+  const other=he?[]:(held||[]).filter(h=>h.request_id!==r.id&&h.type!==r.type&&!(r.type==='uch'&&h.type==='pto'));
+  if(other.length) alert(`Request approved, but ${other.map(h=>`${fmtNice(h.date)} is already marked ${leaveTag(h.type)}`).join(', ')}. That day will NOT count as ${leaveTag(r.type)} on the Contractor Ledger until the other leave is removed or edited.`);
 }
 /* build and insert the repayment schedule for an approved salary/cash advance */
 /* The actual INSERT now happens server-side in schedule_advance_deductions (SECURITY
