@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-29-b77">
+<meta name="smb-build" content="2026-12-29-b78">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -181,7 +181,7 @@ button.btn{padding:7px 12px;font-size:12px}
   .sheet-grid td{padding:3px 3px}
   .sheet-grid input.dayval{width:42px;padding:3px 1px;font-size:10.5px}
 }
-.ledger-grid .ledger-day{min-width:58px;border:1px solid var(--line);border-radius:6px;padding:4px 5px;background:var(--card2);color:var(--ink);font:11px 'IBM Plex Mono',monospace;cursor:pointer}.ledger-grid .ledger-day:hover{border-color:var(--teal);color:var(--teal)}.ledger-grid .ledger-day small{display:block;font-size:9px;color:#9B7EDE;margin-top:2px}.ledger-grid .ledger-leave{display:inline-block;min-width:58px;border:1px solid var(--teal);border-radius:6px;padding:4px 5px;background:rgba(63,191,174,.13);color:var(--teal);font:700 11px 'IBM Plex Mono',monospace;text-align:center}.ledger-grid .ledger-leave small{display:block;font-size:9px;font-weight:400;margin-top:2px}.ledger-grid .ledger-day+.ledger-leave{margin-top:4px}.ledger-grid .ledger-day.no-lunch{border-color:var(--gold);color:var(--gold)}
+.ledger-grid .ledger-day{min-width:58px;border:1px solid var(--line);border-radius:6px;padding:4px 5px;background:var(--card2);color:var(--ink);font:11px 'IBM Plex Mono',monospace;cursor:pointer}.ledger-grid .ledger-day:hover{border-color:var(--teal);color:var(--teal)}.ledger-grid .ledger-day small{display:block;font-size:9px;color:#9B7EDE;margin-top:2px}.ledger-grid .ledger-leave{display:inline-block;min-width:58px;border:1px solid var(--teal);border-radius:6px;padding:4px 5px;background:rgba(63,191,174,.13);color:var(--teal);font:700 11px 'IBM Plex Mono',monospace;text-align:center}.ledger-grid .ledger-leave small{display:block;font-size:9px;font-weight:400;margin-top:2px}.ledger-grid .ledger-leave.is-unpaid{border-color:var(--line);background:rgba(107,113,131,.18);color:#B4B9C7}.ledger-grid .ledger-day+.ledger-leave{margin-top:4px}.ledger-grid .ledger-day.no-lunch{border-color:var(--gold);color:var(--gold)}
 
 /* Final overrides for the productivity report: keep the dense policy detail legible
    inside the card's own horizontal scroller. */
@@ -2934,9 +2934,12 @@ async function runLedger(){
     if(me.role==='admin'){ try{ const {data:ak,error:ae}=await sb.from('timesheet_acks').select('staff_id,status').eq('cutoff_date',cutoffIso).range(0,1999); if(!ae)(ak||[]).forEach(a=>{acks[a.staff_id]=a;}); }catch(e){} }
     ledgerAckByStaff=acks; }
   LedgerLoadGuard.end(guardRun);
+  const uchBy={};leaves.filter(l=>l.type==='uch').forEach(l=>{(uchBy[l.staff_id]=uchBy[l.staff_id]||[]).push({date:l.date,type:'uch'});});
   if(guardRun!==LedgerLoadGuard.run)return; // a newer Run started — let it render
   people=people.filter(staff=>ledgerKeepInactive(staff,start,end,{ledgerDetailRows,leavesByStaff,extrasRaw,advanceByStaff,adjustmentsByStaff,paidByStaff,reimbByStaff,gaCtx}));
   ledgerRows=people.map(staff=>computeLedgerRowPure(staff,{clients,ledgerDetailRows,leavesByStaff,extrasByStaff,rulesByField,advanceByStaff,adjustmentsByStaff,paidByStaff,cutoffIso,phase,reimbByStaff,gaCtx}));
+  /* UCH is shown on its date in the shift-by-shift grid only. It is unpaid: never in PCH/PTO Days or Pay. [Rendy 2026-12-29] */
+  ledgerRows.forEach(r=>{r.leaveDays=(r.leaveDays||[]).concat(uchBy[r.staffId]||[]);});
   /* No client + nothing in the period (no shifts, leave, extras, advances, adjustments, paid record, reimbursement, zero net) → hidden. */
   if(!fs){const ctx={ledgerDetailRows,leavesByStaff,extrasRaw,advanceByStaff,adjustmentsByStaff,paidByStaff,reimbByStaff,gaCtx};
     ledgerRows=ledgerRows.filter(r=>{const st=staffList.find(x=>x.id===r.staffId);if(!ncHideNow(st))return true;
@@ -2944,6 +2947,8 @@ async function runLedger(){
   renderLedgerTable(start,end);
   LedgerView.ran(start,end,fc,fs);
 }
+/* Staff too [Rendy 2026-12-29]: opening the Ledger shows the last refreshed period from this browser and
+   downloads nothing. Only Run (or a new period + Run) loads again. */
 /* ---------- Static last-Run view (admin) [Rendy 2026-12-27]: the last Run is kept in this browser
    and shown again when the Ledger is opened after a page refresh, instead of downloading the period
    again. Safety: PAID never uses an old view. If the view was restored, or its Run is older than
@@ -2962,7 +2967,7 @@ const LedgerView={FRESH_MIN:15,cur:null,restored:false,
     const d=(dates||[]).filter(Boolean);
     this.setDirty([...new Set(this.dirty().concat(d.length?d:['*']))]);
   },
-  needsRun(){const c=this.cur;return !!c&&this.dirty().some(d=>d==='*'||(d>=addDays(c.start,-1)&&d<=addDays(c.end,1)));}, // ±1 day: overnight shifts
+  needsRun(){const c=this.cur;return !!c&&me?.role==='admin'&&this.dirty().some(d=>d==='*'||(d>=addDays(c.start,-1)&&d<=addDays(c.end,1)));}, // ±1 day: overnight shifts
   async autoRun(){
     if(!this.needsRun())return;
     this.filters();this.paint('Time logs changed. Updating the ledger…');
@@ -2973,16 +2978,16 @@ const LedgerView={FRESH_MIN:15,cur:null,restored:false,
   db(){return new Promise((res,rej)=>{try{const q=indexedDB.open('smb-ledger',1);q.onupgradeneeded=()=>q.result.createObjectStore('view');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error);}catch(e){rej(e);}});},
   async store(mode,fn){const db=await this.db();try{return await new Promise((res,rej)=>{const tx=db.transaction('view',mode),q=fn(tx.objectStore('view'));tx.oncomplete=()=>res(q.result);tx.onerror=tx.onabort=()=>rej(tx.error);});}finally{db.close();}},
   async ran(start,end,fc,fs){
-    if(!me||me.role!=='admin')return;
+    if(!me)return;
     this.cur={at:Date.now(),start,end,fc,fs};this.restored=false;
     if(LedgerLoadGuard.ok())this.setDirty([]);
     this.paint();
     if(!LedgerLoadGuard.ok())return; // never keep an incomplete load
     const run=LedgerLoadGuard.run,v={...this.cur,rows:ledgerRows,detail:ledgerDetailRows,ackBy:ledgerAckByStaff,sentEarly:sentEarlyByStaff,yeb:window.__yebTrueupByStaff||null};
-    try{await window.__lgAckLoad;if(run!==LedgerLoadGuard.run)return;v.acks=window.TsAck?.snap?.()||null;await this.store('readwrite',o=>o.put(v,String(me.id)));}catch(e){console.warn('ledger view not saved:',e);}
+    try{if(me.role!=='admin'){v.sl=await window.StaffLedger?.snap?.()||null;if(run!==LedgerLoadGuard.run)return;}else await window.__lgAckLoad;if(run!==LedgerLoadGuard.run)return;v.acks=me.role==='admin'?window.TsAck?.snap?.()||null:null;await this.store('readwrite',o=>o.put(v,String(me.id)));}catch(e){console.warn('ledger view not saved:',e);}
   },
   async open(){
-    if(!me||me.role!=='admin')return;
+    if(!me)return;
     if(this.cur){this.filters();this.paint();return this.autoRun();}
     const run=LedgerLoadGuard.run;let v=null;
     try{v=await this.store('readonly',o=>o.get(String(me.id)));}catch(e){}
@@ -2991,7 +2996,7 @@ const LedgerView={FRESH_MIN:15,cur:null,restored:false,
     try{
       ledgerRows=v.rows;ledgerDetailRows=v.detail||[];ledgerAckByStaff=v.ackBy||{};sentEarlyByStaff=v.sentEarly||{};window.__yebTrueupByStaff=v.yeb;
       this.cur={at:v.at,start:v.start,end:v.end,fc:v.fc,fs:v.fs};this.restored=true;
-      this.filters();renderLedgerTable(v.start,v.end,v.acks||{acks:[]});
+      this.sl=v.sl||null;try{this.filters();renderLedgerTable(v.start,v.end,v.acks||{acks:[]});}finally{this.sl=null;}
     }catch(e){console.warn('ledger view not restored:',e);ledgerRows=[];ledgerDetailRows=[];this.cur=null;this.restored=false;
       $('ledgerTable').innerHTML='<tr><td colspan="28" class="muted">Press Run to load the ledger.</td></tr>';updatePayAllButton();}
     this.paint();
@@ -3015,7 +3020,8 @@ const LedgerView={FRESH_MIN:15,cur:null,restored:false,
     if(!b){const anchor=$('ledgerTable')?.closest('.sticky-scroll')||$('ledgerTable')?.closest('table');if(!anchor||!anchor.parentNode)return;
       b=document.createElement('div');b.id='lgViewNote';b.className='muted';b.style.cssText='font-size:12px;margin:0 0 8px';anchor.parentNode.insertBefore(b,anchor);}
     if(busy){b.textContent='⏳ '+busy;return;}
-    const c=this.cur;if(!c){b.textContent='';return;}
+    const c=this.cur;if(!c){b.textContent=me?.role==='admin'?'':'Pick a pay period, then press Run to load your ledger.';return;}
+    if(me?.role!=='admin'){b.innerHTML=`📌 Showing <b>${escapeHtml(fmtNice(c.start))} – ${escapeHtml(fmtNice(c.end))}</b> · last refreshed <b>${escapeHtml(new Date(c.at).toLocaleString('en-US',{timeZone:'Asia/Manila',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))} PHT</b>. Press <b>Run</b> to include newer shifts, approved leave and payment status.`;return;}
     b.innerHTML=`📌 Last Run: <b>${escapeHtml(new Date(c.at).toLocaleString('en-US',{timeZone:'Asia/Manila',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</b>${this.restored?' (saved view)':''} · stays as is until you press <b>Run</b>, save an amount, mark PAID or change time logs.${this.needsRun()?' <b style="color:var(--gold)">⚠ Time logs changed since. Press Run.</b>':''}`;
   }
 };
@@ -3319,12 +3325,12 @@ function renderLedgerTable(start,end,savedAcks){
     };
   });
   renderLedgerGrid(start,end);
-  window.StaffLedger?.render(start,end); // staff statement layout [2026-12-25]
+  window.StaffLedger?.render(start,end,savedAcks?LedgerView.sl:null); // staff statement layout [2026-12-25]
 }
 /* Paid leave (PTO/PCH) shown on its date in the shift-by-shift grid [Rendy 2026-12-29]. Display only: the same
    approved days computeLedgerRowPure already pays as PCH/PTO Pay. They add no hours or night differential. */
 const LEDGER_LEAVE_NAME={pto:'Paid Time Off',pch:'Paid Client Holiday'};
-function ledgerLeaveHtml(l){return `<span class="ledger-leave" title="${LEDGER_LEAVE_NAME[l.type]||'Paid leave'}: approved and paid as 1 day in PCH/PTO Pay. No hours are added.">${escapeHtml(leaveTag(l.type))}<small>Paid day</small></span>`;}
+function ledgerLeaveHtml(l){if(l.type==='uch')return '<span class="ledger-leave is-unpaid" title="Unpaid Client Holiday: your client is closed. Not paid, and not counted as an absence.">UCH<small>Unpaid</small></span>';return `<span class="ledger-leave" title="${LEDGER_LEAVE_NAME[l.type]||'Paid leave'}: approved and paid as 1 day in PCH/PTO Pay. No hours are added.">${escapeHtml(leaveTag(l.type))}<small>Paid day</small></span>`;}
 function renderLedgerGrid(start,end){
   const head=$('ledgerGridHead'),body=$('ledgerDetailTable'),inspector=$('ledgerShiftInspector');
   if(!head||!body)return;
@@ -3376,7 +3382,7 @@ function ledgerCsv(staffFee,rateOk=true){
     extraVal(r,'fee_advance'),extraVal(r,'adjustments'),r.deductionSubtotal.toFixed(2),r.total.toFixed(2)].concat([paidStatusLabel(r)])))
     .map(r=>r.map(csvEscape).join(',')).join('\n');
 }
-function ledgerDetailCsv(){const h=['Shift Date (PHT)','Staff','Client','Login (PHT)','Logout (PHT)','Contracted Hrs','Extended-Hours Fee Differential (Hrs)','Extended-Hours Fee Differential (Pay)','Extended-Hours','Lunch log','Paid leave'];const lv=ledgerRows.flatMap(r=>(r.leaveDays||[]).map(l=>[l.date,r.name,r.client,'','','0.00','0.00','0.00','0.00','',`${leaveTag(l.type)} - 1 paid day`]));return[h].concat(ledgerDetailRows.map(r=>[r.date,r.name,r.client,r.login,r.logout,(r.regularMin/60).toFixed(2),(r.nightMin/60).toFixed(2),r.nightPremium.toFixed(2),(r.otMin/60).toFixed(2),r.missingLunch?`MISSING - flat ${r.virtualMin} min deducted`:'','']).concat(lv).sort((a,b)=>a[0].localeCompare(b[0])||a[1].localeCompare(b[1]))).map(r=>r.map(csvEscape).join(',')).join('\n');}
+function ledgerDetailCsv(){const h=['Shift Date (PHT)','Staff','Client','Login (PHT)','Logout (PHT)','Contracted Hrs','Extended-Hours Fee Differential (Hrs)','Extended-Hours Fee Differential (Pay)','Extended-Hours','Lunch log','Leave'];const lv=ledgerRows.flatMap(r=>(r.leaveDays||[]).map(l=>[l.date,r.name,r.client,'','','0.00','0.00','0.00','0.00','',l.type==='uch'?'UCH - unpaid':`${leaveTag(l.type)} - 1 paid day`]));return[h].concat(ledgerDetailRows.map(r=>[r.date,r.name,r.client,r.login,r.logout,(r.regularMin/60).toFixed(2),(r.nightMin/60).toFixed(2),r.nightPremium.toFixed(2),(r.otMin/60).toFixed(2),r.missingLunch?`MISSING - flat ${r.virtualMin} min deducted`:'','']).concat(lv).sort((a,b)=>a[0].localeCompare(b[0])||a[1].localeCompare(b[1]))).map(r=>r.map(csvEscape).join(',')).join('\n');}
 function downloadLedgerFile(text,name){if(!ledgerRows.length)return alert('Press Run first.');const [start,end]=$('lgPeriod').value.split('|'),blob=new Blob(['\ufeff'+text],{type:'text/csv;charset=utf-8;'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${name}-${start}_${end}.csv`;a.click();URL.revokeObjectURL(a.href);}
 /* Staff file only: "Monthly Contract Fee" = full-month potential, same as on screen; "Base Contract Fee" = the rate basis. Admin file unchanged. [2026-12-25] */
 async function downloadLedgerCsv(){
@@ -15926,7 +15932,27 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
       el('scbRefresh').onclick=run;
     }
     el('scbMonth').max=phDate(new Date()).slice(0,7);
-    run();
+    openSaved();
+  }
+  /* Static view [Rendy 2026-12-29]: this check downloads a whole month of attendance, so opening the Ledger
+     shows the last result. It loads by itself only when there is none yet or a new month starts;
+     ↻ or another month refreshes it. Kept in this browser, deleted on sign-out. */
+  let shown=null;
+  const stamp=at=>`<div class="muted" id="scbAt" style="font-size:12px;margin-top:8px">📌 Last checked ${esc(new Date(at).toLocaleString('en-US',{timeZone:'Asia/Manila',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))} PHT. Press ↻ for the latest.</div>`;
+  async function openSaved(){
+    const id=me.id,def=previousMonth(),ticket=serial;
+    if((shown&&shown.id===id&&shown.def===def)||el('scbRefresh').disabled)return; // already shown, or loading now
+    let v=null;try{v=await LedgerView.store('readonly',o=>o.get('scb:'+id));}catch(e){}
+    if(ticket!==serial||!own()||me.id!==id)return;
+    if(!v||v.def!==def||!v.body){el('scbMonth').value=def;return run();}
+    el('scbMonth').value=v.ym;badge(v.label,v.cls);el('scbBody').innerHTML=v.body+stamp(v.at);
+    shown={id,def};
+  }
+  async function keep(ym){
+    const id=me.id,def=previousMonth(),at=Date.now(),b=el('scbState');
+    const v={id,def,ym,at,label:b.textContent,cls:b.className.replace('scb-state ',''),body:el('scbBody').innerHTML};
+    shown={id,def};el('scbBody').insertAdjacentHTML('beforeend',stamp(at));
+    try{await LedgerView.store('readwrite',o=>o.put(v,'scb:'+id));}catch(e){console.warn('bonus view not saved:',e);}
   }
   function badge(label,cls){
     el('scbState').textContent=label;
@@ -15999,6 +16025,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     if(!own()||!el('scbMonth'))return;
     const ticket=++serial,id=me.id,staff={...me},ym=el('scbMonth').value;
     const current=()=>ticket===serial&&own()&&me.id===id&&el('scbMonth')?.value===ym;
+    shown=null;
     badge('Checking…','scb-review');
     el('scbBody').innerHTML='<div class="scb-error">Checking your records…</div>';
     el('scbRefresh').disabled=true;
@@ -16029,7 +16056,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
       const unresolved=att.shifts.some(s=>!s.logout_at&&shiftAnchorDate(s)<phDate(new Date()))
         ||att.entries.some(e=>!e.ended_at&&shiftDateOf(e,buildShiftDateMap(att.shifts))<phDate(new Date()));
       if(r.status==='eligible'&&unresolved){r.status='review';r.why=['An earlier shift or activity is still open. Ask admin to review it.'];}
-      render(r,ym,amountFromLedger(staff,cutoff,extras,paid),end>=phDate(new Date()));
+      render(r,ym,amountFromLedger(staff,cutoff,extras,paid),end>=phDate(new Date()));keep(ym);
     }catch(error){
       if(current()){
         badge('Needs review','scb-review');
@@ -18151,7 +18178,7 @@ ${ok?`<li><b>Your hourly rate</b> comes from your <b>base contract fee of ${base
 <li><b>Total Contract Fee</b> = Contracted Hours × your hourly rate. <b>Extended-Hours (Pay)</b> uses the same hourly rate. Amounts use your exact minutes, so they can differ by a few centavos if you multiply the rounded hours.</li>
 <li><b>Extended-Hours Fee Differential</b> (night differential) is an extra 10% of your hourly rate for paid hours worked from 10PM to 6AM PHT. These hours are already part of your worked hours. They are not additional hours. The most you can get is ${cap} per payout.</li>
 <li><b>Your 60min Break</b> does not count as paid time. If your client has an unpaid lunch and you did not log a 60min Break on a night shift, 60 minutes are still deducted and the shift is marked ⚠.</li>
-<li><b>PCH/PTO Pay</b> = your daily rate (${ok?`${base} ÷ 22 = ${peso(r.monthly/22)}`:'base contract fee ÷ 22'}) × approved PCH/PTO days. Each one is marked <b>PCH</b> or <b>PTO</b> on its date in the shift-by-shift detail. No hours or night differential are added to these days.</li>
+<li><b>PCH/PTO Pay</b> = your daily rate (${ok?`${base} ÷ 22 = ${peso(r.monthly/22)}`:'base contract fee ÷ 22'}) × approved PCH/PTO days. Each one is marked <b>PCH</b> or <b>PTO</b> on its date in the shift-by-shift detail. No hours or night differential are added to these days. <b>UCH</b> marks an unpaid client holiday: it is not paid and not counted as an absence.</li>
 <li><b>Completion Bonus</b> is paid on the 15th payout only, once the PM approves it. Other bonuses and allowances are normally paid on the end-of-month payout.</li>
 <li><b>Fee Advance</b> is the part of your approved advance that is due this payout. <b>Adjustments</b> are corrections. A minus (−) lowers your pay and a plus (+) adds to it.</li>
 <li><b>Net Amount Payable</b> = Total Contract Fee + Extended-Hours Fee Differential + Extended-Hours + PCH/PTO Pay + Sub Total. The Adjustments Subtotal is then taken off if it shows a minus (−), or added if it shows a plus (+).</li>
@@ -18395,7 +18422,10 @@ ${row('Adjustments Subtotal',ded(r.deductionSubtotal),'','sl-t')}</div>
     cur=null;
     try{buttons();const b=box();if(!b.innerHTML)b.innerHTML='<div class="muted">Loading your ledger…</div>';show(true);}catch(e){}
   }
-  function render(start,end){
+  /* What the statement needs from the server besides the ledger row, kept with the saved view. */
+  let fills=null;
+  async function snap(){try{await fills;}catch(e){}return {fee:$('lgStmtFee')?.innerHTML||'',hist:$('lgStmtHist')?.innerHTML||''};}
+  function render(start,end,saved){
     try{
       cur=null;adminButton();
       if(!isStaff()){buttons();if($('lgStmt'))show(false);return;}
@@ -18405,10 +18435,11 @@ ${row('Adjustments Subtotal',ded(r.deductionSubtotal),'','sl-t')}</div>
       explainer(r?explain(r,start,end):'');
       show(true);
       cur=r?{r,start,end}:null;buttons();
-      if(r){fillFee(r);fillHistory(r,end);}
+      if(r&&saved){gen++;$('lgStmtFee').innerHTML=saved.fee;$('lgStmtHist').innerHTML=saved.hist;}
+      else if(r)fills=Promise.all([fillFee(r),fillHistory(r,end)]);
     }catch(e){console.error('[StaffLedger]',e);try{show(false);}catch(_){}}
   }
-  window.StaffLedger={render,loading,monthlyFee,rateMatches,_buildPdf:buildPdf,_multi:{fromSnap,pickMonths,buildMulti,refOf},_verify:verify};
+  window.StaffLedger={render,snap,loading,monthlyFee,rateMatches,_buildPdf:buildPdf,_multi:{fromSnap,pickMonths,buildMulti,refOf},_verify:verify};
 })();
 </script>
 <!-- Bayani Shield training (2026-12-25): bump ?v= when any of these three files change -->
