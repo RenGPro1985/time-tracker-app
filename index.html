@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-27-b75">
+<meta name="smb-build" content="2026-12-29-b76">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -181,7 +181,7 @@ button.btn{padding:7px 12px;font-size:12px}
   .sheet-grid td{padding:3px 3px}
   .sheet-grid input.dayval{width:42px;padding:3px 1px;font-size:10.5px}
 }
-.ledger-grid .ledger-day{min-width:58px;border:1px solid var(--line);border-radius:6px;padding:4px 5px;background:var(--card2);color:var(--ink);font:11px 'IBM Plex Mono',monospace;cursor:pointer}.ledger-grid .ledger-day:hover{border-color:var(--teal);color:var(--teal)}.ledger-grid .ledger-day small{display:block;font-size:9px;color:#9B7EDE;margin-top:2px}.ledger-grid .ledger-day.no-lunch{border-color:var(--gold);color:var(--gold)}
+.ledger-grid .ledger-day{min-width:58px;border:1px solid var(--line);border-radius:6px;padding:4px 5px;background:var(--card2);color:var(--ink);font:11px 'IBM Plex Mono',monospace;cursor:pointer}.ledger-grid .ledger-day:hover{border-color:var(--teal);color:var(--teal)}.ledger-grid .ledger-day small{display:block;font-size:9px;color:#9B7EDE;margin-top:2px}.ledger-grid .ledger-leave{display:inline-block;min-width:58px;border:1px solid var(--teal);border-radius:6px;padding:4px 5px;background:rgba(63,191,174,.13);color:var(--teal);font:700 11px 'IBM Plex Mono',monospace;text-align:center}.ledger-grid .ledger-leave small{display:block;font-size:9px;font-weight:400;margin-top:2px}.ledger-grid .ledger-day+.ledger-leave{margin-top:4px}.ledger-grid .ledger-day.no-lunch{border-color:var(--gold);color:var(--gold)}
 
 /* Final overrides for the productivity report: keep the dense policy detail legible
    inside the card's own horizontal scroller. */
@@ -2827,7 +2827,7 @@ function computeLedgerRowPure(staff,ctx){
     return {staffId:staff.id,name:staff.full_name,client:client?client.name:'—',monthly:Number(staff.monthly_rate||0),rate,
       regularHrs:regularMin/60,nightHrs:nightMin/60,otHrs:otMin/60,regularPay:finalRegularPay,nightPremium:finalNightPremium,
       nightPremiumRaw,ndCapped:ndAtCap(finalNightPremium),
-      otPay:finalOtPay,pchPtoDays,pchPtoPay:finalPchPtoPay,
+      otPay:finalOtPay,pchPtoDays,pchPtoPay:finalPchPtoPay,leaveDays:myLeaves.map(l=>({date:l.date,type:l.type})),
       cutoffIso,phase,extras:finalExtras,addonSubtotal:finalAddon,deductionSubtotal:finalDeduction,total:finalTotal,
       paid:paidRec,frozen:!!(paidRec&&paidRec.status==='paid'),reimb,ga,gaIds:gaCtx.ids[staff.id]||[],gaLines:gaCtx.lines[staff.id]||[]};
   
@@ -3321,11 +3321,16 @@ function renderLedgerTable(start,end,savedAcks){
   renderLedgerGrid(start,end);
   window.StaffLedger?.render(start,end); // staff statement layout [2026-12-25]
 }
+/* Paid leave (PTO/PCH) shown on its date in the shift-by-shift grid [Rendy 2026-12-29]. Display only: the same
+   approved days computeLedgerRowPure already pays as PCH/PTO Pay. They add no hours or night differential. */
+const LEDGER_LEAVE_NAME={pto:'Paid Time Off',pch:'Paid Client Holiday'};
+function ledgerLeaveHtml(l){return `<span class="ledger-leave" title="${LEDGER_LEAVE_NAME[l.type]||'Paid leave'}: approved and paid as 1 day in PCH/PTO Pay. No hours are added.">${escapeHtml(leaveTag(l.type))}<small>Paid day</small></span>`;}
 function renderLedgerGrid(start,end){
   const head=$('ledgerGridHead'),body=$('ledgerDetailTable'),inspector=$('ledgerShiftInspector');
   if(!head||!body)return;
   inspector.classList.add('hide');inspector.innerHTML='';
-  const activeDays=new Set(ledgerDetailRows.map(r=>r.date)),days=weekdayList(start,end,activeDays);
+  const leaveBy={};ledgerRows.forEach(r=>(r.leaveDays||[]).forEach(l=>{(leaveBy[r.staffId+'|'+l.date]=leaveBy[r.staffId+'|'+l.date]||[]).push(l);}));
+  const activeDays=new Set(ledgerDetailRows.map(r=>r.date).concat(Object.keys(leaveBy).map(k=>k.split('|')[1]))),days=weekdayList(start,end,activeDays);
   const people=staffList.filter(s=>ledgerRows.some(r=>r.staffId===s.id)||ledgerDetailRows.some(r=>r.staffId===s.id)).slice().sort((a,b)=>{
     const ca=(clients.find(c=>c.id===a.client_id)||{}).name||'',cb=(clients.find(c=>c.id===b.client_id)||{}).name||'';return ca===cb?a.full_name.localeCompare(b.full_name):ca.localeCompare(cb);
   });
@@ -3336,9 +3341,9 @@ function renderLedgerGrid(start,end){
     const client=(clients.find(c=>c.id===staff.client_id)||{}).name||'— unassigned —';
     if(lastClient!==null&&client!==lastClient)html+='<tr class="g-sep"><td colspan="'+(6+days.length)+'"></td></tr>';
     lastClient=client;const rows=ledgerDetailRows.filter(r=>r.staffId===staff.id),reg=rows.reduce((a,r)=>a+r.regularMin,0)/60,nd=rows.reduce((a,r)=>a+r.nightMin,0)/60,premiumRaw=rows.reduce((a,r)=>a+r.nightPremium,0),premium=ndCapApply(premiumRaw),capHit=me.role==='admin'&&ndAtCap(premium),ot=rows.reduce((a,r)=>a+r.otMin,0)/60;
-    const cells=days.map(date=>{const rs=rows.filter(r=>r.date===date);if(!rs.length)return '<td class="num muted">—</td>';const hrs=rs.reduce((a,r)=>a+r.regularMin+r.otMin,0)/60,ndH=rs.reduce((a,r)=>a+r.nightMin,0)/60;
+    const cells=days.map(date=>{const rs=rows.filter(r=>r.date===date),lv=(leaveBy[staff.id+'|'+date]||[]).map(ledgerLeaveHtml).join('');if(!rs.length)return lv?`<td class="num">${lv}</td>`:'<td class="num muted">—</td>';const hrs=rs.reduce((a,r)=>a+r.regularMin+r.otMin,0)/60,ndH=rs.reduce((a,r)=>a+r.nightMin,0)/60;
       const miss=rs.some(r=>r.missingLunch);
-      return `<td class="num"><button class="ledger-day${miss?' no-lunch':''}" data-staff="${staff.id}" data-date="${date}" title="${miss?'No 60min Break logged — flat 60-min deduction applied. ':''}View login/logout and earnings">${miss?'⚠ ':''}${hrs.toFixed(2)}${ndH?`<small>ND ${ndH.toFixed(2)}</small>`:''}</button></td>`;}).join('');
+      return `<td class="num"><button class="ledger-day${miss?' no-lunch':''}" data-staff="${staff.id}" data-date="${date}" title="${miss?'No 60min Break logged — flat 60-min deduction applied. ':''}View login/logout and earnings">${miss?'⚠ ':''}${hrs.toFixed(2)}${ndH?`<small>ND ${ndH.toFixed(2)}</small>`:''}</button>${lv}</td>`;}).join('');
     html+=`<tr${capHit?' class="nd-capped-row"':''}><td class="sticky-col"><b>${escapeHtml(staff.full_name)}</b></td><td class="muted">${escapeHtml(client)}</td><td class="totalcell">${reg.toFixed(2)}</td><td class="totalcell" style="color:#9B7EDE">${nd.toFixed(2)}</td><td class="totalcell${capHit?' nd-capped':''}"${capHit?` title="Capped at ₱${ND_PAY_CAP.toFixed(2)} (uncapped: ₱${premiumRaw.toFixed(2)})"`:''}>₱${premium.toFixed(2)}${capHit?' ⛔':''}</td><td class="totalcell" style="color:#5B8DEF">${ot.toFixed(2)}</td>${cells}</tr>`;
   });
   body.innerHTML=html||`<tr><td colspan="${6+days.length}" class="muted">No shifts for this filter.</td></tr>`;
@@ -3371,7 +3376,7 @@ function ledgerCsv(staffFee,rateOk=true){
     extraVal(r,'fee_advance'),extraVal(r,'adjustments'),r.deductionSubtotal.toFixed(2),r.total.toFixed(2)].concat([paidStatusLabel(r)])))
     .map(r=>r.map(csvEscape).join(',')).join('\n');
 }
-function ledgerDetailCsv(){const h=['Shift Date (PHT)','Staff','Client','Login (PHT)','Logout (PHT)','Contracted Hrs','Extended-Hours Fee Differential (Hrs)','Extended-Hours Fee Differential (Pay)','Extended-Hours','Lunch log'];return[h].concat(ledgerDetailRows.map(r=>[r.date,r.name,r.client,r.login,r.logout,(r.regularMin/60).toFixed(2),(r.nightMin/60).toFixed(2),r.nightPremium.toFixed(2),(r.otMin/60).toFixed(2),r.missingLunch?`MISSING - flat ${r.virtualMin} min deducted`:''])).map(r=>r.map(csvEscape).join(',')).join('\n');}
+function ledgerDetailCsv(){const h=['Shift Date (PHT)','Staff','Client','Login (PHT)','Logout (PHT)','Contracted Hrs','Extended-Hours Fee Differential (Hrs)','Extended-Hours Fee Differential (Pay)','Extended-Hours','Lunch log','Paid leave'];const lv=ledgerRows.flatMap(r=>(r.leaveDays||[]).map(l=>[l.date,r.name,r.client,'','','0.00','0.00','0.00','0.00','',`${leaveTag(l.type)} - 1 paid day`]));return[h].concat(ledgerDetailRows.map(r=>[r.date,r.name,r.client,r.login,r.logout,(r.regularMin/60).toFixed(2),(r.nightMin/60).toFixed(2),r.nightPremium.toFixed(2),(r.otMin/60).toFixed(2),r.missingLunch?`MISSING - flat ${r.virtualMin} min deducted`:'','']).concat(lv).sort((a,b)=>a[0].localeCompare(b[0])||a[1].localeCompare(b[1]))).map(r=>r.map(csvEscape).join(',')).join('\n');}
 function downloadLedgerFile(text,name){if(!ledgerRows.length)return alert('Press Run first.');const [start,end]=$('lgPeriod').value.split('|'),blob=new Blob(['\ufeff'+text],{type:'text/csv;charset=utf-8;'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`${name}-${start}_${end}.csv`;a.click();URL.revokeObjectURL(a.href);}
 /* Staff file only: "Monthly Contract Fee" = full-month potential, same as on screen; "Base Contract Fee" = the rate basis. Admin file unchanged. [2026-12-25] */
 async function downloadLedgerCsv(){
@@ -18135,7 +18140,7 @@ ${ok?`<li><b>Your hourly rate</b> comes from your <b>base contract fee of ${base
 <li><b>Total Contract Fee</b> = Contracted Hours × your hourly rate. <b>Extended-Hours (Pay)</b> uses the same hourly rate. Amounts use your exact minutes, so they can differ by a few centavos if you multiply the rounded hours.</li>
 <li><b>Extended-Hours Fee Differential</b> (night differential) is an extra 10% of your hourly rate for paid hours worked from 10PM to 6AM PHT. These hours are already part of your worked hours. They are not additional hours. The most you can get is ${cap} per payout.</li>
 <li><b>Your 60min Break</b> does not count as paid time. If your client has an unpaid lunch and you did not log a 60min Break on a night shift, 60 minutes are still deducted and the shift is marked ⚠.</li>
-<li><b>PCH/PTO Pay</b> = your daily rate (${ok?`${base} ÷ 22 = ${peso(r.monthly/22)}`:'base contract fee ÷ 22'}) × approved PCH/PTO days. No hours or night differential are added to these days.</li>
+<li><b>PCH/PTO Pay</b> = your daily rate (${ok?`${base} ÷ 22 = ${peso(r.monthly/22)}`:'base contract fee ÷ 22'}) × approved PCH/PTO days. Each one is marked <b>PCH</b> or <b>PTO</b> on its date in the shift-by-shift detail. No hours or night differential are added to these days.</li>
 <li><b>Completion Bonus</b> is paid on the 15th payout only, once the PM approves it. Other bonuses and allowances are normally paid on the end-of-month payout.</li>
 <li><b>Fee Advance</b> is the part of your approved advance that is due this payout. <b>Adjustments</b> are corrections. A minus (−) lowers your pay and a plus (+) adds to it.</li>
 <li><b>Net Amount Payable</b> = Total Contract Fee + Extended-Hours Fee Differential + Extended-Hours + PCH/PTO Pay + Sub Total. The Adjustments Subtotal is then taken off if it shows a minus (−), or added if it shows a plus (+).</li>
