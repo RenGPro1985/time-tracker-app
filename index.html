@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-29-b78">
+<meta name="smb-build" content="2026-12-31-b79">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -4213,9 +4213,13 @@ async function lsFetch(){
   const [ents,shs,leave]=await Promise.all([
     pagedSelect(()=>sb.from('entries').select('*').eq('active',true).gte('started_at',from).order('started_at')),
     pagedSelect(()=>sb.from('shifts').select('*').gte('login_at',from).order('login_at',{ascending:false})),
-    staffIds.length?sb.from('leave_days').select('staff_id,type').eq('date',today).in('staff_id',staffIds):Promise.resolve({data:[]})]);
+    staffIds.length?sb.from('leave_days').select('staff_id,type,date').in('date',[addDays(today,-1),today]).in('staff_id',staffIds):Promise.resolve({data:[]})]);
   lsData={ents,shs,leave,today}; lsAt=Date.now();
 }
+/* Which shift date the roster should show for a client right now: between midnight and the end of
+   last night's shift that is still YESTERDAY's date, so tomorrow night's leave/holiday
+   doesn't cover up people who are working. */
+function lsShiftDate(client,now){ const t=phDate(now), y=addDays(t,-1), w=shiftWindowFor(client,y); return w&&now<w.end?y:t; }
 function lsRender(){
   const admin=iAmLiveStatusAdmin();
   const rosterStaff=statusRosterStaff.filter(s=>s.active&&!cpPastTerm(s));
@@ -4226,12 +4230,13 @@ function lsRender(){
   const ssm=buildShiftSpanMap(shs);
   // Approved-leave lookup (PTO/PCH/Planned Absence) for today — same leave_days table
   // the Timesheets PA/PTO/PCH pills already read from, so no separate data entry.
-  const leaveByStaff={}; (leave?.data||[]).forEach(l=>{ leaveByStaff[l.staff_id]=l.type; });
+  const leaveByStaff={}; (leave?.data||[]).forEach(l=>{ leaveByStaff[l.staff_id+'|'+l.date]=l.type; });
   const fc=admin?$('fClient').value:'', fs=$('fStaff').value, fst=$('fStatus').value;
   let on=0,br=0,leaveN=0,off=0,pctSum=0,pctN=0;
   const rows=rosterStaff.map(s=>{
     const sh=openShift[s.id];
-    const onLeave=leaveByStaff[s.id];
+    // An open shift always wins over leave: someone clocked in is working, not on leave.
+    const onLeave=sh?null:leaveByStaff[s.id+'|'+lsShiftDate(clients.find(c=>c.id===s.client_id),new Date())];
     // Match entries to the staff member's current (or most recently ended) shift by
     // shift_id, never by comparing calendar dates — an overnight shift's entries can
     // span two PH dates once midnight passes, so a date match would wrongly go empty.
