@@ -341,12 +341,28 @@ export function registerReview(ctx) {
       const { data: people } = await admin.from('staff').select('id, full_name, email').in('id', ready);
       for (const s of people || []) {
         try {
-          await sendDmOnce({ eventKey: `review-release:${c.year}:${s.id}`, entityId: s.id, staff: s,
+          await sendDmOnce({ eventKey: `review-release:${c.year}:${s.id}:${now}`, entityId: s.id, staff: s,
             text: `Your ${c.year} Annual Service Review is ready`,
             blocks: dmBlocks([`🌱 *Your ${c.year} Annual Service Review is ready*`, `Please read it and tap *I acknowledge* (or ask for reconsideration) by *${c.ack_due}*.`], `<${PORTAL_URL}|Open the SMB Portal> → Annual Performance`) });
         } catch (_) {}
       }
       res.json({ ok: true, released: ready.length });
+    } catch (e) { fail(res, e); }
+  });
+
+  // Take back released results (2026-12-31, Rendy): hidden from the contractor again and back on hold.
+  // Approvals stay, so only the rates being changed need Undo. A rate that already started can't be taken back.
+  app.post('/api/review/admin/retract', async (req, res) => {
+    try {
+      const caller = await requireAdmin(req, res); if (!caller) return;
+      const c = await currentCycle(); if (!c) throw bad('No review cycle.');
+      const ids = Array.isArray(req.body?.staff_ids) ? req.body.staff_ids : [];
+      if (!ids.length) throw bad('Pick a contractor.');
+      const { data, error } = await admin.from('review_participants')
+        .update({ released_at: null, ack_status: null, ack_note: null, ack_at: null, admin_reply: null, updated_at: new Date().toISOString() })
+        .eq('cycle_id', c.id).in('staff_id', ids).not('released_at', 'is', null).is('rate_active_at', null).select('staff_id');
+      if (error) throw error;
+      res.json({ ok: true, retracted: (data || []).length });
     } catch (e) { fail(res, e); }
   });
 

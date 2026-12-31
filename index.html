@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-31-b85">
+<meta name="smb-build" content="2026-12-31-b86">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -10530,6 +10530,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
   const feePair=(p,sc)=>sc.ready?{now:monthlyFee(p.staff_id,sc.current,todayPH()),next:monthlyFee(p.staff_id,sc.newRate,feeDay(p))}:{now:null,next:null};
   /* Release rules (the server checks the same): final, not leaving, and any raise already approved */
   const isRaise=(p,sc)=>Number(sc?.ready?sc.newRate:p.new_rate)>Number(sc?.ready?sc.current:p.current_rate);
+  const canRetract=p=>!!p.released_at&&!p.rate_active_at;
   const canRelease=p=>!!p.finalized_at&&!p.released_at&&!p.leaving&&(!!p.applied_at||!isRaise(p,scoreFor(p)));
   function maxPctForFloor(staffId){ /* largest increase that keeps margin ≥ floor */
     const s=staffById(staffId); if(!s||!smbRates?.[staffId]) return null;
@@ -10756,11 +10757,12 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     const flagged=ready.filter(x=>x.R&&x.R.margin<ROI_FLOOR).length, ovN=ready.filter(x=>x.sc.overridden).length;
     const cnt={};ready.forEach(x=>{const k=x.p.review_type==='dev'?'Development only':x.sc.band;cnt[k]=(cnt[k]||0)+1;});
     const outShare=ready.length?(cnt.Outstanding||0)/ready.length:0;
+    const backIds=P.filter(x=>canRetract(x.p)&&isRaise(x.p,x.sc)).map(x=>x.p.staff_id);
     const relIds=P.filter(x=>canRelease(x.p)).map(x=>x.p.staff_id), heldN=P.filter(x=>x.p.finalized_at&&!x.p.released_at).length;
     const feeOk=ready.length&&ready.every(x=>x.F.now!=null&&x.F.next!=null), fNow=feeOk?ready.reduce((a,x)=>a+x.F.now,0):0, fNext=feeOk?ready.reduce((a,x)=>a+x.F.next,0):0;
     const toApply=P.filter(x=>x.p.finalized_at&&!x.p.applied_at&&x.sc.ready&&x.sc.newRate>x.sc.current).length;
     return `<div class="card"><div class="hdr"><div><h3 style="font-size:15px">💰 Results &amp; contract fee review</h3><div class="muted" style="font-size:12.5px">ROI at FX ₱${D.cycle.fx}. Release sends the result to that contractor (Slack DM) and lets their approved rate start. The start then marks their Statements of Work “Out of date” so you can issue new ones.</div></div>
-      <div class="row" style="gap:8px"><button class="btn btn-gold" id="prRelease" ${relIds.length?'':'disabled'}>Release all ready (${relIds.length})</button></div></div>
+      <div class="row" style="gap:8px">${backIds.length?`<button class="btn btn-ghost" id="prRetract">Take back released rates (${backIds.length})</button>`:''}<button class="btn btn-gold" id="prRelease" ${relIds.length?'':'disabled'}>Release all ready (${relIds.length})</button></div></div>
       ${heldN?`<div class="note" style="margin-bottom:12px"><b>🔒 On hold: ${heldN} result${heldN===1?'':'s'}.</b> Staff see nothing and no new rate starts until you release, all at once or per person. If you release after the start date, the new rate starts at the next cutoff.</div>`:''}
       <div class="pr-kpis" style="margin-bottom:10px"><div class="stat"><div class="k">Extra per month</div><div class="v">${php(tot)}</div><div class="muted" style="font-size:12px">${php(tot*12)} / year</div>${feeOk?`<div class="muted" style="font-size:12px">Monthly Contract Fees: ${php(fNow)} → ${php(fNext)}</div>`:''}</div><div class="stat"><div class="k">ROI under ${ROI_FLOOR}%</div><div class="v" style="color:${flagged?'var(--rose)':'var(--teal)'}">${flagged}</div></div><div class="stat"><div class="k">Overrides</div><div class="v" style="color:${ovN?'var(--gold)':'var(--ink)'}">${ovN}</div></div><div class="stat"><div class="k">Bands</div><div class="v" style="font-size:13px;line-height:1.5">${Object.entries(cnt).map(([k,v])=>`${esc(k)}: <b>${v}</b>`).join('<br>')||'—'}</div></div></div>
       ${startSettingHtml()}
@@ -10772,7 +10774,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
         <td class="mono" style="text-align:right"><b>${feeBtn(x.p.staff_id,x.F.next)}</b></td>
         <td class="mono" style="text-align:right;color:${x.R&&x.R.margin<ROI_FLOOR?'var(--rose)':'inherit'}">${x.R?x.R0.margin.toFixed(1)+'% → '+x.R.margin.toFixed(1)+'%':(x.sc.ready?'<span class="muted">no SMB rate</span>':'')}</td>
         <td>${x.p.applied_at?(x.p.rate_active_at?'<span class="pill p-work"><span class="dot"></span>Started '+fmtDay(x.p.rate_starts_on)+'</span>':!x.p.released_at?'<span class="pill p-break"><span class="dot"></span>Approved, on hold</span>':x.p.rate_starts_on?'<span class="pill p-work"><span class="dot"></span>Starts '+fmtDay(x.p.rate_starts_on)+'</span>':'<span class="pill p-break"><span class="dot"></span>Applied '+fmtDay(x.p.applied_at)+'</span>'):x.p.released_at?'<span class="pill p-work"><span class="dot"></span>Released</span>':x.p.finalized_at?'<span class="pill p-break"><span class="dot"></span>Final</span>':'<span class="muted">draft</span>'}</td>
-        <td style="text-align:right">${x.p.finalized_at&&!x.p.applied_at&&x.sc.ready&&x.sc.newRate>x.sc.current?`<button class="btn btn-gold" style="padding:4px 10px;white-space:nowrap" data-applyrate="${x.p.staff_id}" ${startOk()?'':'disabled title="Pick a start date first"'}>APPLY NEW RATE</button>`:x.p.applied_at&&!x.p.rate_active_at&&Number(staffById(x.p.staff_id)?.monthly_rate)===Number(x.p.current_rate)?`<button class="btn btn-ghost" style="padding:4px 10px" data-unapply="${x.p.staff_id}">Undo</button>`:''}${canRelease(x.p)?` <button class="btn btn-ghost" style="padding:4px 10px" data-release1="${x.p.staff_id}">Release</button>`:''}</td></tr>`).join('')}
+        <td style="text-align:right">${x.p.finalized_at&&!x.p.applied_at&&x.sc.ready&&x.sc.newRate>x.sc.current?`<button class="btn btn-gold" style="padding:4px 10px;white-space:nowrap" data-applyrate="${x.p.staff_id}" ${startOk()?'':'disabled title="Pick a start date first"'}>APPLY NEW RATE</button>`:x.p.applied_at&&!x.p.rate_active_at&&Number(staffById(x.p.staff_id)?.monthly_rate)===Number(x.p.current_rate)?`<button class="btn btn-ghost" style="padding:4px 10px" data-unapply="${x.p.staff_id}">Undo</button>`:''}${canRelease(x.p)?` <button class="btn btn-ghost" style="padding:4px 10px" data-release1="${x.p.staff_id}">Release</button>`:''}${canRetract(x.p)?` <button class="btn btn-ghost" style="padding:4px 10px;white-space:nowrap" data-retract1="${x.p.staff_id}">Take back</button>`:''}</td></tr>`).join('')}
       </tbody></table></div>
       <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-ghost" id="prCsv">Export CSV</button><span class="muted" style="font-size:12px">Click any Monthly Contract Fee to see its breakdown. New rates change only when you click <b>APPLY NEW RATE</b> on a row. ${toApply} not approved yet${toApply?', so not released':''}.${left.length?' Left out: '+left.map(p=>`${esc(nameOf(p.staff_id))} (last day ${fmtDay(p.leaving)})`).join(', ')+'.':''}</span></div>
       <div class="muted" id="prResMsg" style="font-size:12px;margin-top:6px">${esc(msg)}</div></div>`;
@@ -10836,8 +10838,13 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     if($('prSave')) $('prSave').onclick=()=>save(false);
     if($('prFinal')) $('prFinal').onclick=()=>save(true);
     const release=async ids=>{if(!ids.length)return;const who=ids.length===1?`${nameOf(ids[0])}'s result`:`${ids.length} results`;
-      if(!confirm(`Release ${who}? ${ids.length===1?'They get':'Each contractor gets'} a Slack DM and can see the result in the portal, and an approved new rate can start. This can't be undone.`))return;
+      if(!confirm(`Release ${who}? ${ids.length===1?'They get':'Each contractor gets'} a Slack DM and can see the result in the portal, and an approved new rate can start. You can take it back until the new rate starts, but not the Slack DM.`))return;
       try{const r=await call('/api/review/admin/release',{staff_ids:ids});msg=`Released ${r.released}.`;if(typeof reloadStaff==='function')await reloadStaff();await loadAdmin();}catch(e){alert(e.message);}};
+    const retract=async ids=>{if(!ids.length)return;
+      if(!confirm(`Take back ${ids.length===1?`${nameOf(ids[0])}'s result`:`${ids.length} released results`}? They are hidden from staff again and go back on hold. Any acknowledgment is cleared. The Slack DM already sent stays.`))return;
+      try{const r=await call('/api/review/admin/retract',{staff_ids:ids});msg=`Took back ${r.retracted}. On hold again.`;await loadAdmin();}catch(e){alert(e.message);}};
+    if($('prRetract')) $('prRetract').onclick=()=>retract(D.participants.filter(p=>canRetract(p)&&!p.leaving&&isRaise(p,scoreFor(p))).map(p=>p.staff_id));
+    host.querySelectorAll('[data-retract1]').forEach(b=>b.onclick=()=>retract([b.dataset.retract1]));
     if($('prRelease')) $('prRelease').onclick=()=>release(D.participants.filter(canRelease).map(p=>p.staff_id));
     host.querySelectorAll('[data-feebd]').forEach(b=>b.onclick=()=>feeBreakdown(b.dataset.feebd));
     host.querySelectorAll('[data-release1]').forEach(b=>b.onclick=()=>release([b.dataset.release1]));
