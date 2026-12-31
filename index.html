@@ -1187,7 +1187,7 @@ Juan Dela Cruz, juan.delacruz, juan@company.com"></textarea>
           <div class="cr-legend"><span><i class="cr-se"></i>Staff error</span><span><i class="cr-ap"></i>App issue</span><span><i class="cr-rj"></i>Other / pending / rejected</span></div>
           <label style="margin-top:16px">Most common reasons</label><table><tbody id="crReasons"></tbody></table></div></div>
       </div></section><section id="v-ledger" class="hide grid" style="gap:16px">
-      <div class="row pay-sub hide" id="paySub_ledger" style="gap:6px;flex-wrap:wrap"><button class="btn btn-ghost" onclick="go('v-sheets')">📄 Admin Timesheets</button><button class="btn btn-gold" onclick="go('v-ledger')">🧾 Contractor Ledger</button><button class="btn btn-ghost" onclick="go('v-invoice')">📄 Client Invoice</button><button class="btn btn-ghost" onclick="go('v-cbonus')">🏅 Completion Bonus</button><button class="btn btn-ghost" onclick="go('v-incentive')">🏆 Incentive/Contest Award</button><button class="btn btn-ghost" onclick="go('v-expense')">🧾 SMBVS Expense</button><button class="btn btn-ghost" onclick="go('v-earning')">💰 SMB PH Earning</button></div><div id="scbCard" class="card hide" aria-label="My Completion Bonus"></div><div class="card"><div class="hdr"><h3 style="font-size:15px">Contractor Ledger</h3><div class="row"><select id="lgPeriod" style="width:auto"></select><select id="lgClient" style="width:auto"></select><select id="lgStaff" style="width:auto"></select><button class="btn btn-ghost" id="runLedger">Run</button><button class="btn btn-teal hide" id="lgMarkAllPaid" title="Mark every unpaid staff row currently shown as PAID">Mark all as paid</button><button class="btn btn-gold" id="dlLedger">Download Summary CSV</button><button class="btn btn-ghost" id="dlLedgerDetail">Download Shift Detail CSV</button></div></div><div class="row" style="align-items:flex-start;gap:18px;margin-bottom:8px;flex-wrap:nowrap"><div id="lgTotBox" style="flex:0 0 auto;min-width:260px;background:rgba(242,184,75,.08);border:1px solid rgba(242,184,75,.45);border-radius:12px;padding:10px 14px"><div class="muted" style="font-size:12px">Period total</div><b class="mono" style="color:var(--gold);font-size:22px" id="lgTotal">₱0.00</b><div id="lgHours" style="margin-top:6px"></div></div><span class="muted" style="font-size:12px;flex:1;min-width:0">Period: <b class="mono" id="lgRangeLabel">—</b> · Extended-Hours Fee Differential (Night Diff) is earned only on payable time from 10PM–6AM PHT. A 60min Break is excluded. Unpaid-lunch clients: night shifts with no 60min Break logged get a flat 60-min deduction and a ⚠ flag. It's 10% on top of Total Contract Fee/Extended-Hours pay, capped at ₱1,250 per staff per cutoff (capped rows show in red). PCH/PTO Pay = daily rate (Contract Fee ÷ 22) × approved PCH/PTO days — no hours or differential attached. Completion Bonus only applies on the 15th payout and is added only by approving it in Payroll → 🏅 Completion Bonus (highlighted in gold when paid); the other bonus/allowance fields only apply on the end-of-month payout. Fee Advance auto-fills from scheduled Salary/Cash Advance deductions for this cutoff but is editable.</span></div><div id="lgQrBanner" class="hide" style="background:rgba(91,141,239,.12);border:1px solid #5B8DEF;border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:10px"></div><div id="lgSentEarlyBanner" class="hide" style="background:rgba(242,184,75,.12);border:1px solid var(--gold);border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:10px"></div><div class="sticky-scroll"><table class="freeze-table"><thead><tr><th class="sticky-col">Staff</th><th>Client</th><th>Contract Fee (₱)</th><th>Contracted Hours</th><th>Extended-Hours Fee Differential (Hrs)</th><th>Extended-Hours (Hrs)</th><th>Total Contract Fee</th><th>Extended-Hours Fee Differential (Pay)</th><th>Extended-Hours (Pay)</th><th>PCH/PTO Days</th><th>PCH/PTO Pay</th><th>Completion Bonus</th><th>Critical Role Bonus</th><th>Relationship-Milestone Bonus</th><th>Meal/Rice Allowance</th><th>Statutory Allowance</th><th>Workspace/Facilities Allowance</th><th>Scope Differential Fee</th><th>Ad Hoc Project Fee</th><th>Incentive/Contest Award</th><th>Reimbursable Expenses</th><th>Other Contracted Fee Items</th><th>Sub Total</th><th>Fee Advance</th><th>Adjustments</th><th>Adjustments Subtotal</th><th>Net Amount Payable</th><th id="lgTsAckTh" title="Timesheet acknowledgement by the staff member for this hours period">Timesheet</th><th>PAID</th></tr></thead><tbody id="ledgerTable"></tbody></table></div><div class="card" style="margin-top:16px"><div class="hdr"><h3 style="font-size:15px">Shift-by-shift payroll detail</h3><span class="muted" style="font-size:12px">Timesheets-style daily grid · click a shift cell for exact login/logout and earnings</span></div><div class="sticky-scroll"><table class="sheet-grid ledger-grid freeze-table"><thead><tr id="ledgerGridHead"></tr></thead><tbody id="ledgerDetailTable"></tbody></table></div><div id="ledgerShiftInspector" class="note hide" style="margin-top:12px"></div></div></div></section><section id="v-invoice" class="hide grid" style="gap:16px">
+      <div class="row pay-sub hide" id="paySub_ledger" style="gap:6px;flex-wrap:wrap"><button class="btn btn-ghost" onclick="go('v-sheets')">📄 Admin Timesheets</button><button class="btn btn-gold" onclick="go('v-ledger')">🧾 Contractor Ledger</button><button class="btn btn-ghost" onclick="go('v-invoice')">📄 Client Invoice</button><button class="btn btn-ghost" onclick="go('v-cbonus')">🏅 Completion Bonus</button><button class="btn btn-ghost" onclick="go('v-incentive')">🏆 Incentive/Contest Award</button><button class="btn btn-ghost" onclick="go('v-expense')">🧾 SMBVS Expense</button><button class="btn btn-ghost" onclick="go('v-earning')">💰 SMB PH Earning</button></div><div id="scbCard" class="card hide" aria-label="My Completion Bonus"></div><div class="card"><div class="hdr"><h3 style="font-size:15px">Contractor Ledger</h3><div class="row"><select id="lgPeriod" style="width:auto"></select><select id="lgClient" style="width:auto"></select><select id="lgStaff" style="width:auto"></select><button class="btn btn-ghost" id="runLedger">Run</button><button class="btn btn-teal hide" id="lgMarkAllPaid" title="Mark every unpaid staff row currently shown as PAID">Mark all as paid</button><button class="btn btn-gold" id="dlLedger">Download Summary CSV</button><button class="btn btn-ghost" id="dlLedgerDetail">Download Shift Detail CSV</button></div></div><div class="row" style="align-items:flex-start;gap:18px;margin-bottom:8px;flex-wrap:nowrap"><div id="lgTotBox" style="flex:0 0 auto;min-width:260px;background:rgba(242,184,75,.08);border:1px solid rgba(242,184,75,.45);border-radius:12px;padding:10px 14px"><div class="muted" style="font-size:12px">Period total</div><b class="mono" style="color:var(--gold);font-size:22px" id="lgTotal">₱0.00</b><div id="lgHours" style="margin-top:6px"></div></div><span class="muted" style="font-size:12px;flex:1;min-width:0">Period: <b class="mono" id="lgRangeLabel">—</b> · Extended-Hours Fee Differential (Night Diff) is earned only on payable time from 10PM–6AM PHT. A 60min Break is excluded. Unpaid-lunch clients: night shifts with no 60min Break logged get a flat 60-min deduction and a ⚠ flag. It's 10% on top of Total Contract Fee/Extended-Hours pay, capped at ₱1,250 per staff per cutoff (capped rows show in red). PCH/PTO Pay = daily rate (Contract Fee ÷ 22) × approved PCH/PTO days — no hours or differential attached. Completion Bonus only applies on the 15th payout and is added only by approving it in Payroll → 🏅 Completion Bonus (highlighted in gold when paid); the other bonus/allowance fields only apply on the end-of-month payout. Fee Advance auto-fills from scheduled Salary/Cash Advance deductions for this cutoff but is editable.</span></div><div id="lgQrBanner" class="hide" style="background:rgba(91,141,239,.12);border:1px solid #5B8DEF;border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:10px"></div><div id="lgSentEarlyBanner" class="hide" style="background:rgba(242,184,75,.12);border:1px solid var(--gold);border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:10px"></div><div class="sticky-scroll"><table class="freeze-table"><thead><tr><th class="sticky-col">Staff</th><th>Client</th><th>Contract Fee (₱)</th><th>Contracted Hours</th><th>Extended-Hours Fee Differential (Hrs)</th><th>Extended-Hours (Hrs)</th><th>Total Contract Fee</th><th>Extended-Hours Fee Differential (Pay)</th><th>Extended-Hours (Pay)</th><th>PCH/PTO Days</th><th>PCH/PTO Pay</th><th>Completion Bonus</th><th>Relationship-Milestone Bonus</th><th>Meal/Rice Allowance</th><th>Statutory Allowance</th><th>Workspace/Facilities Allowance</th><th>Critical Role Bonus</th><th>Scope Differential Fee</th><th>Ad Hoc Project Fee</th><th>Incentive/Contest Award</th><th>Reimbursable Expenses</th><th>Other Contracted Fee Items</th><th>Sub Total</th><th>Fee Advance</th><th>Adjustments</th><th>Adjustments Subtotal</th><th>Net Amount Payable</th><th id="lgTsAckTh" title="Timesheet acknowledgement by the staff member for this hours period">Timesheet</th><th>PAID</th></tr></thead><tbody id="ledgerTable"></tbody></table></div><div class="card" style="margin-top:16px"><div class="hdr"><h3 style="font-size:15px">Shift-by-shift payroll detail</h3><span class="muted" style="font-size:12px">Timesheets-style daily grid · click a shift cell for exact login/logout and earnings</span></div><div class="sticky-scroll"><table class="sheet-grid ledger-grid freeze-table"><thead><tr id="ledgerGridHead"></tr></thead><tbody id="ledgerDetailTable"></tbody></table></div><div id="ledgerShiftInspector" class="note hide" style="margin-top:12px"></div></div></div></section><section id="v-invoice" class="hide grid" style="gap:16px">
       <div class="row pay-sub hide" id="paySub_invoice" style="gap:6px;flex-wrap:wrap"><button class="btn btn-ghost" onclick="go('v-sheets')">📄 Admin Timesheets</button><button class="btn btn-ghost" onclick="go('v-ledger')">🧾 Contractor Ledger</button><button class="btn btn-gold" onclick="go('v-invoice')">📄 Client Invoice</button><button class="btn btn-ghost" onclick="go('v-cbonus')">🏅 Completion Bonus</button><button class="btn btn-ghost" onclick="go('v-incentive')">🏆 Incentive/Contest Award</button><button class="btn btn-ghost" onclick="go('v-expense')">🧾 SMBVS Expense</button><button class="btn btn-ghost" onclick="go('v-earning')">💰 SMB PH Earning</button></div><div class="card"><div class="hdr"><h3 style="font-size:15px">Client Invoice</h3><div class="row"><select id="civPeriod" style="width:auto"></select><select id="civClient" style="width:auto"></select><button class="btn btn-ghost" id="civRun">Run</button><button class="btn btn-ghost" id="civSettingsBtn">⚙️ Client Invoice Settings</button><button class="btn btn-gold" id="civPdfBtn" disabled title="Run an invoice first">⬇ Download PDF</button><button class="btn btn-ghost" id="ctsOpenBtn">📊 SMB Client Timesheet</button></div></div><div class="muted" style="font-size:12px;margin-bottom:8px">Always bi-weekly (Wed–Tue), built from the same hours the Contractor Ledger and Timesheets use. Hours are capped/validated the same way as the Ledger — this never shows raw uncapped clock time.</div><div id="civStatus" class="note" style="margin-bottom:8px"></div><div id="civBody" class="hide"><div class="row" style="justify-content:space-between;align-items:flex-start;margin-bottom:10px;flex-wrap:wrap"><div><div style="font-family:'Space Grotesk',sans-serif;font-size:16px;font-weight:700" id="civTitle">—</div><div class="muted" style="font-size:12px" id="civSub">—</div></div></div><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;margin:10px 0 4px">Task and Service Description · one task, one rate row per distinct hourly rate on this client</div><table><thead><tr><th>Task</th><th>Rate</th><th>Hours</th><th>Staff</th><th style="text-align:right">Total</th></tr></thead><tbody id="civTaskTable"></tbody></table><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;margin:14px 0 4px">Pay Items (from Client Invoice Settings)</div><table><tbody id="civPayTable"></tbody></table><table style="margin-top:6px"><tbody><tr><td style="font-weight:700;color:var(--gold);font-size:15px;border-top:1px solid var(--line)">TOTAL DUE</td><td style="text-align:right;font-weight:700;color:var(--gold);font-size:15px;border-top:1px solid var(--line)" id="civTotal">$0.00</td></tr></tbody></table><div class="note" style="margin-top:10px">13th Month: staff employed the whole cutoff get the full per-staff amount; new (or termed) staff get (13th month rate ÷ 10) × days present in this cutoff. Enter a per-staff override above if needed. Set term/resignation dates under Staff &amp; Clients to prorate a final period.</div></div></div><div class="card hide" id="civGridCard"><div class="hdr"><h3 style="font-size:15px">Daily Hours Grid</h3><span class="muted" style="font-size:12px" id="civGridSub">Same grid as Timesheets, filtered to this client + bi-weekly period</span></div><div style="overflow-x:auto"><table class="freeze-table"><thead><tr id="civGridHead"></tr></thead><tbody id="civGridBody"></tbody></table></div></div></section>
 <div class="hide" id="civSettingsOverlay" style="position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;z-index:60"><div class="card" style="max-width:720px;width:92vw;max-height:88vh;overflow-y:auto"><div class="hdr"><h3 style="font-size:15px" id="civSettingsTitle">Client Invoice Settings</h3><button class="btn btn-ghost" id="civSettingsClose">✕ Close</button></div><div class="muted" style="font-size:12px;margin-bottom:12px">Controls exactly what appears on this client's bi-weekly invoice. Nothing here changes payroll (Contractor Ledger) math.</div><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px">Task Description</div><input type="text" id="civTaskDescription" placeholder="e.g. Back Office CRM tasks" style="margin-bottom:6px"><div class="muted" style="font-size:11px;margin-bottom:14px">One label for everyone on this client. Rate rows on the invoice come straight from each staff member's live hourly rate \u2014 nothing to configure here for that.</div><div class="muted" style="font-size:11px;text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px">Recurring Pay Items</div><table><tbody>
 <tr><td style="width:26px"><input type="checkbox" id="civInternetOn"></td><td><b>Internet / Fiber Share</b><div class="muted" style="font-size:11px">Flat cost line on every invoice</div></td><td style="text-align:right"><input type="number" step="0.01" min="0" id="civInternetAmt" style="width:110px" placeholder="$/period"></td></tr>
@@ -1293,7 +1293,7 @@ Juan Dela Cruz, juan.delacruz, juan@company.com"></textarea>
           <button class="btn btn-gold" id="cbRun">Run check</button>
           <button class="btn btn-ghost" id="cbCsv">Download CSV</button>
         </div>
-        <div class="note" style="margin-top:12px;font-size:12px"><b>Rule:</b> paid on the 15th for the <b>previous calendar month</b>. Eligible only if the staff worked the <b>full calendar month</b> (hired on or before the 1st), had <b>0 lates</b> (first log-in of the shift after shift start — any minute counts; this includes starting mid-shift), <b>0 days under 8 hours</b> (half days included), <b>0 early log-outs</b>, <b>0 over-breaks</b> (1 minute or more over a break allowance on a day) and <b>0 unpaid absences</b>: Planned Absence (PA), Sick Leave (SL) or OUT (scheduled workday with no log-in and no approved leave). PTO and PCH do <b>not</b> break eligibility. Oct 28 and Oct 30 short days (up to 20 min, app issue) are counted as full. The <b>Critical Role Bonus</b> uses the same result, for the staff and amounts set in SMB Benefits, from January 2027 attendance.</div>
+        <div class="note" style="margin-top:12px;font-size:12px"><b>Rule:</b> paid on the 15th for the <b>previous calendar month</b>. Eligible only if the staff worked the <b>full calendar month</b> (hired on or before the 1st), had <b>0 lates</b> (first log-in of the shift after shift start — any minute counts; this includes starting mid-shift), <b>0 days under 8 hours</b> (half days included), <b>0 early log-outs</b>, <b>0 over-breaks</b> (1 minute or more over a break allowance on a day) and <b>0 unpaid absences</b>: Planned Absence (PA), Sick Leave (SL) or OUT (scheduled workday with no log-in and no approved leave). PTO and PCH do <b>not</b> break eligibility. Oct 28 and Oct 30 short days (up to 20 min, app issue) are counted as full. The <b>Critical Role Bonus</b> uses the same result, for the amount, payout window and staff set in SMB Benefits, from January 2027 attendance.</div>
         <div class="muted" id="cbStatus" role="status" aria-live="polite" style="font-size:12px;margin-top:9px">Pick a month and press Run check.</div>
       </div>
       <div class="grid" style="grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
@@ -2088,11 +2088,11 @@ function eligibleAfterOneMonth(hireIso,asOfIso){
    both, or neither. The `phase` on those entries is now unused/historical. */
 const LEDGER_EXTRA_FIELDS=[
   {key:'completion_bonus',label:'Completion Bonus',phase:'mid',group:'addon'},
-  {key:'critical_role_bonus',label:'Critical Role Bonus',phase:'mid',group:'addon'},
   {key:'relationship_bonus',label:'Relationship-Milestone Bonus',phase:'eom',group:'addon'},
   {key:'meal_allowance',label:'Meal/Rice Allowance',phase:'eom',group:'addon'},
   {key:'statutory_allowance',label:'Statutory Allowance',phase:'eom',group:'addon'},
   {key:'workspace_allowance',label:'Workspace/Facilities Allowance',phase:'eom',group:'addon'},
+  {key:'critical_role_bonus',label:'Critical Role Bonus',phase:'both',group:'addon'},
   {key:'scope_differential',label:'Scope Differential Fee',phase:'eom',group:'addon'},
   {key:'adhoc_project_fee',label:'Ad Hoc Project Fee',phase:'eom',group:'addon'},
   {key:'incentive_award',label:'Incentive/Contest Award',phase:'eom',group:'addon'},
@@ -2111,19 +2111,21 @@ const RULE_DRIVEN_KEYS=new Set(['relationship_bonus','meal_allowance','statutory
 /* SMB Benefits tab config: which fields exist, and how many independent rows ("slots") each
    gets. Incentive/Contest Award and Reimbursable Expenses get 3 rows so different amounts can
    go to different staff groups in the same period (per Rendy, 2026-09-20). */
-/* Critical Role Bonus [Rendy, 2026-12-31]: SMB Benefits only says WHO can earn it and HOW MUCH. It is never
+/* Critical Role Bonus [Rendy, 2026-12-31]: one SMB Benefits line (amount, payout window, staff). It is never
    paid by the rule itself (not in RULE_DRIVEN_KEYS): same conditions as the Completion Bonus, checked and
-   approved in Payroll → Completion Bonus, paid on the 15th for the previous calendar month. */
-const CRITICAL_ROLE_KEY='critical_role_bonus',CRITICAL_ROLE_START='2027-01'; // first attendance month (paid Feb 15, 2027)
-function criticalRoleAmount(staffId,rules){
-  return (rules||[]).filter(r=>r.field_key===CRITICAL_ROLE_KEY&&r.active&&r.pay_15th&&(r.staff_scope==='all'||(r.staff_ids||[]).includes(staffId))).reduce((a,r)=>a+Number(r.amount||0),0);
+   approved in Payroll → Completion Bonus, paid the month after on the payout window(s) ticked. */
+const CRITICAL_ROLE_KEY='critical_role_bonus',CRITICAL_ROLE_START='2027-01'; // first attendance month (paid Feb 2027)
+function criticalRole(staffId,rules){ // amount per payout window
+  const mine=(rules||[]).filter(r=>r.field_key===CRITICAL_ROLE_KEY&&r.active&&(r.staff_scope==='all'||(r.staff_ids||[]).includes(staffId)));
+  const sum=k=>mine.filter(r=>r[k]).reduce((a,r)=>a+Number(r.amount||0),0),mid=sum('pay_15th'),eom=sum('pay_eom');
+  return {mid,eom,total:mid+eom};
 }
 const BENEFIT_RULE_FIELDS=[
-  {key:CRITICAL_ROLE_KEY,label:'Critical Role Bonus',multi:3,when15:true,note:'Same rule as the Completion Bonus: no lates or absences for the calendar month. Added to the Ledger only after you approve it in Payroll → Completion Bonus. First month: January 2027 (paid Feb 15).'},
   {key:'relationship_bonus',label:'Relationship-Milestone Bonus'},
   {key:'meal_allowance',label:'Meal/Rice Allowance'},
   {key:'statutory_allowance',label:'Statutory Allowance'},
   {key:'workspace_allowance',label:'Workspace/Facilities Allowance'},
+  {key:CRITICAL_ROLE_KEY,label:'Critical Role Bonus',custom:true,note:'No lates or absences for the month, same as Completion Bonus'},
   {key:'scope_differential',label:'Scope Differential Fee',multi:3},
   {key:'adhoc_project_fee',label:'Ad Hoc Project Fee'},
   {key:'incentive_award',label:'Incentive/Contest Award',multi:3},
@@ -2185,12 +2187,12 @@ async function renderBenefits(){
   $('benefitsTable').innerHTML=rows.map(row=>{
     const r=findBenefitRule(row.field.key,row.slot)||{};
     const amount=Number(r.amount||0),pay15=!!r.pay_15th,payEom=!!r.pay_eom;
-    const scope=r.staff_scope||(row.field.when15?'custom':'all'),staffIds=r.staff_ids||[];
+    const scope=r.staff_scope||(row.field.custom?'custom':'all'),staffIds=r.staff_ids||[];
     return `<tr data-field="${row.field.key}" data-slot="${row.slot}">
-      <td><b>${escapeHtml(row.label)}</b>${row.field.note&&row.slot===1?`<div class="muted" style="font-size:11px;line-height:1.4;margin-top:4px">${escapeHtml(row.field.note)}</div>`:''}</td>
+      <td><b>${escapeHtml(row.label)}</b>${row.field.note?`<div class="muted" style="font-size:11px;line-height:1.4;margin-top:4px">${escapeHtml(row.field.note)}</div>`:''}</td>
       <td><input type="number" class="ben-amt" min="0" step="0.01" value="${amount.toFixed(2)}" style="width:95px"></td>
-      <td><label class="row" style="gap:4px;font-size:12px"><input type="checkbox" class="ben-15" ${pay15||row.field.when15?'checked':''} ${row.field.when15?'disabled':''}> 15th</label>
-        <label class="row${row.field.when15?' hide':''}" style="gap:4px;font-size:12px;margin-top:3px"><input type="checkbox" class="ben-eom" ${payEom&&!row.field.when15?'checked':''}> End of month</label></td>
+      <td><label class="row" style="gap:4px;font-size:12px"><input type="checkbox" class="ben-15" ${pay15||(row.field.custom&&r.pay_15th===undefined)?'checked':''}> 15th</label>
+        <label class="row" style="gap:4px;font-size:12px;margin-top:3px"><input type="checkbox" class="ben-eom" ${payEom?'checked':''}> End of month</label></td>
       <td><details class="ben-staff-dd"><summary></summary><div class="ben-staff-panel">${benStaffPanelHtml(activeStaff,scope,staffIds)}</div></details>
         <div class="ben-staff-pills"></div></td>
       <td class="ben-status muted">${r.active?'Active':'Inactive'}</td>
@@ -2205,12 +2207,6 @@ async function renderBenefits(){
   });
 }
 $('saveBenefits').onclick=async()=>{
-  { const seen={},twice=new Set();
-    $('benefitsTable').querySelectorAll(`tr[data-field="${CRITICAL_ROLE_KEY}"]`).forEach(tr=>{
-      if(!(Number(tr.querySelector('.ben-amt').value)>0))return;
-      const all=tr.querySelector('.ben-all-cb').checked;
-      tr.querySelectorAll('.ben-one-cb').forEach(cb=>{if(all||cb.checked){if(seen[cb.value])twice.add(cb.dataset.name);seen[cb.value]=1;}});});
-    if(twice.size)return alert('Critical Role Bonus: each person can be in one row only. In more than one: '+[...twice].join(', ')); }
   $('saveBenefits').disabled=true;$('benefitsSaveMsg').textContent='Saving…';
   const trs=[...$('benefitsTable').querySelectorAll('tr[data-field]')];
   const payload=trs.map(tr=>{
@@ -3319,7 +3315,7 @@ function renderLedgerTable(start,end,savedAcks){
    const lh=$('lgHours'); if(lh) lh.innerHTML=`<div style="display:flex;gap:18px;flex-wrap:wrap"><div><div class="muted" style="font-size:11px">Total Billable Hours</div><b class="mono" style="color:var(--ink);font-size:16px">${f2(reg+ot)}</b></div><div title="Extended-Hours Fee Differential (Night Diff) hours, 10PM–6AM PHT. Already inside Total Billable Hours — not extra hours."><div class="muted" style="font-size:11px">ND Total (hrs)</div><b class="mono" style="color:#9B7EDE;font-size:16px">${f2(nd)}</b><div class="muted" style="font-size:11px">₱${f2(ndPay)} ND pay</div></div></div><div class="muted" style="font-size:11px;margin-top:4px">Contracted ${f2(reg)} + Extended ${f2(ot)} · ${n} staff · ND is part of billable hours</div>`;}
   const grand=ledgerRows.reduce((a,r)=>a+r.total,0);$('lgTotal').textContent='₱'+grand.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2});$('lgRangeLabel').textContent=start&&end?`${fmtNice(start)} – ${fmtNice(end)}`:'—';
   $('ledgerTable').innerHTML=ledgerRows.length?ledgerRows.map(r=>`<tr class="${me.role==='admin'&&r.ndCapped?'nd-capped-row ':''}${me.role==='admin'&&r.paid&&r.paid.status==='paid'?'paid-row':''}"${me.role==='admin'&&sentEarlyRec(r)&&!(r.paid&&r.paid.status==='paid')?' style="background:rgba(242,184,75,.07)"':''}><td class="sticky-col">${window.SalaryQR?SalaryQR.nameCell(r.staffId,r.name):`<b>${escapeHtml(r.name)}</b>`}${ledgerInactiveTag(r.staffId)}${ncTag(r.staffId)}</td><td class="muted">${escapeHtml(r.client)}</td><td class="mono">${r.monthly.toFixed(2)}</td><td class="mono">${r.regularHrs.toFixed(2)}</td><td class="mono" style="color:#9B7EDE">${r.nightHrs.toFixed(2)}</td><td class="mono" style="color:#5B8DEF">${r.otHrs.toFixed(2)}</td><td class="mono">${r.regularPay.toFixed(2)}</td>${me.role==='admin'&&r.ndCapped?`<td class="mono nd-capped" title="Capped at ₱${ND_PAY_CAP.toFixed(2)} this cutoff (uncapped: ₱${Number(r.nightPremiumRaw||r.nightPremium).toFixed(2)})">${r.nightPremium.toFixed(2)} ⛔</td>`:`<td class="mono">${r.nightPremium.toFixed(2)}</td>`}<td class="mono">${r.otPay.toFixed(2)}</td><td class="mono">${r.pchPtoDays}</td><td class="mono" style="color:var(--teal)">${r.pchPtoPay.toFixed(2)}</td>`
-    +extraCellHtml(r,'completion_bonus')+extraCellHtml(r,CRITICAL_ROLE_KEY)+extraCellHtml(r,'relationship_bonus')+extraCellHtml(r,'meal_allowance')+extraCellHtml(r,'statutory_allowance')+extraCellHtml(r,'workspace_allowance')+extraCellHtml(r,'scope_differential')+extraCellHtml(r,'adhoc_project_fee')+extraCellHtml(r,'incentive_award')+extraCellHtml(r,'reimbursable_expenses')+extraCellHtml(r,'other_fee_items')
+    +extraCellHtml(r,'completion_bonus')+extraCellHtml(r,'relationship_bonus')+extraCellHtml(r,'meal_allowance')+extraCellHtml(r,'statutory_allowance')+extraCellHtml(r,'workspace_allowance')+extraCellHtml(r,CRITICAL_ROLE_KEY)+extraCellHtml(r,'scope_differential')+extraCellHtml(r,'adhoc_project_fee')+extraCellHtml(r,'incentive_award')+extraCellHtml(r,'reimbursable_expenses')+extraCellHtml(r,'other_fee_items')
     +`<td class="mono" style="color:var(--teal)">${r.addonSubtotal.toFixed(2)}</td>`
     +extraCellHtml(r,'fee_advance')+extraCellHtml(r,'adjustments')
     +`<td class="mono" style="color:var(--rose)">${r.deductionSubtotal.toFixed(2)}</td>`
@@ -3391,11 +3387,11 @@ function showLedgerShiftInspector(staffId,date){
 function ledgerCsv(staffFee,rateOk=true){
   const own=staffFee!==undefined,crit=!own||ledgerRows.some(r=>Number(r.extras[CRITICAL_ROLE_KEY])>0); // staff file: only when they earned it
   const h=['Staff','Client',...(own?['Monthly Contract Fee (PHP)','Base Contract Fee (PHP)']:['Contract Fee (PHP)']),'Contracted Hours','Extended-Hours Fee Differential (Hrs)','Extended-Hours (Hrs)','Total Contract Fee','Extended-Hours Fee Differential (Pay)','Extended-Hours (Pay)','PCH/PTO Days','PCH/PTO Pay',
-    'Completion Bonus',...(crit?['Critical Role Bonus']:[]),'Relationship-Milestone Bonus','Meal/Rice Allowance','Statutory Allowance','Workspace/Facilities Allowance','Scope Differential Fee','Ad Hoc Project Fee','Incentive/Contest Award','Reimbursable Expenses','Other Contracted Fee Items','Sub Total',
+    'Completion Bonus','Relationship-Milestone Bonus','Meal/Rice Allowance','Statutory Allowance','Workspace/Facilities Allowance',...(crit?['Critical Role Bonus']:[]),'Scope Differential Fee','Ad Hoc Project Fee','Incentive/Contest Award','Reimbursable Expenses','Other Contracted Fee Items','Sub Total',
     'Fee Advance','Adjustments','Adjustments Subtotal','Net Amount Payable'].concat(['PAID']);
   const extraVal=(r,k)=>r.extras[k]==null?'':r.extras[k].toFixed(2);
   return[h].concat(ledgerRows.map(r=>[r.name,r.client,...(own?[staffFee]:[]),rateOk?r.monthly.toFixed(2):'Not shown (rate changed)',r.regularHrs.toFixed(2),r.nightHrs.toFixed(2),r.otHrs.toFixed(2),r.regularPay.toFixed(2),r.nightPremium.toFixed(2),r.otPay.toFixed(2),String(r.pchPtoDays),r.pchPtoPay.toFixed(2),
-    extraVal(r,'completion_bonus'),...(crit?[extraVal(r,CRITICAL_ROLE_KEY)]:[]),extraVal(r,'relationship_bonus'),extraVal(r,'meal_allowance'),extraVal(r,'statutory_allowance'),extraVal(r,'workspace_allowance'),extraVal(r,'scope_differential'),extraVal(r,'adhoc_project_fee'),extraVal(r,'incentive_award'),extraVal(r,'reimbursable_expenses'),extraVal(r,'other_fee_items'),r.addonSubtotal.toFixed(2),
+    extraVal(r,'completion_bonus'),extraVal(r,'relationship_bonus'),extraVal(r,'meal_allowance'),extraVal(r,'statutory_allowance'),extraVal(r,'workspace_allowance'),...(crit?[extraVal(r,CRITICAL_ROLE_KEY)]:[]),extraVal(r,'scope_differential'),extraVal(r,'adhoc_project_fee'),extraVal(r,'incentive_award'),extraVal(r,'reimbursable_expenses'),extraVal(r,'other_fee_items'),r.addonSubtotal.toFixed(2),
     extraVal(r,'fee_advance'),extraVal(r,'adjustments'),r.deductionSubtotal.toFixed(2),r.total.toFixed(2)].concat([paidStatusLabel(r)])))
     .map(r=>r.map(csvEscape).join(',')).join('\n');
 }
@@ -9325,7 +9321,7 @@ const C13=(function(){
   const EXTRAS_TABLE='contract_fee_extras';
   const DAYS=22, DEFAULT_MILESTONE=5000, completionStd=iso=>String(iso||'')>='2027-01'?500:1000; /* Completion Bonus: ₱1,000/month [Rendy, 2026-10-08]; ₱500/month from January 2027 [Rendy, 2026-12-26] */
   /* Recurring monthly items, read from active SMB Benefits rules assigned to the staff member. */
-  const MONTHLY_KEYS=['completion_bonus',CRITICAL_ROLE_KEY,'meal_allowance','statutory_allowance','workspace_allowance','scope_differential'];
+  const MONTHLY_KEYS=['completion_bonus','meal_allowance','statutory_allowance','workspace_allowance',CRITICAL_ROLE_KEY,'scope_differential'];
   const LABEL=Object.fromEntries(LEDGER_EXTRA_FIELDS.map(f=>[f.key,f.label]));
   const TENURE_GATED=new Set(['meal_allowance','statutory_allowance']);
   const PAID_ON={mid:'15th',eom:'EOM',both:'15th + EOM'};
@@ -12642,7 +12638,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     $('cbStatTotal').textContent=rows.length;$('cbStatOk').textContent=c.eligible;$('cbStatNo').textContent=c.no;$('cbStatRev').textContent=c.review;
     const body=rows.map(r=>{
       const id=r.staff.id, open=cbOpen.has(id);
-      let html=`<tr class="cb-row" data-cb-open="${esc(id)}" style="cursor:pointer"><td class="sticky-col">${open?'▾':'▸'} ${esc(r.staff.full_name)}${r.hire&&r.hire>cbMeta.start?`<span class="cb-tag">hired ${esc(fmtNice(r.hire))}</span>`:''}</td><td>${esc(r.client?.name||'—')}</td><td class="mono" style="text-align:center">${r.workdays}</td>${num(r.lates.length)}${num(r.short.length)}${num(r.early.length)}${num(r.over.length)}${num(r.pa.length)}${num(r.sl.length)}${num(r.out.length)}<td class="mono" style="text-align:center">${r.pto} / ${r.pch}</td><td class="mono cb-bonus">${r.status==='eligible'?peso(Number($('cbAmount').value)||0):r.status==='review'?'<span class="muted" style="font-size:12px;font-weight:600">check</span>':'<span class="muted" style="font-size:13px">—</span>'}</td><td class="mono cb-bonus">${!r.crit?'<span class="muted" style="font-size:13px">—</span>':r.status==='eligible'?peso(r.crit):r.status==='review'?'<span class="muted" style="font-size:12px;font-weight:600">check</span>':`<span class="muted" style="font-size:12px;text-decoration:line-through" title="Not earned this month">${peso(r.crit)}</span>`}</td><td>${pill(r.status)}</td><td style="font-size:12px">${esc(r.why.join(' · '))}</td></tr>`;
+      let html=`<tr class="cb-row" data-cb-open="${esc(id)}" style="cursor:pointer"><td class="sticky-col">${open?'▾':'▸'} ${esc(r.staff.full_name)}${r.hire&&r.hire>cbMeta.start?`<span class="cb-tag">hired ${esc(fmtNice(r.hire))}</span>`:''}</td><td>${esc(r.client?.name||'—')}</td><td class="mono" style="text-align:center">${r.workdays}</td>${num(r.lates.length)}${num(r.short.length)}${num(r.early.length)}${num(r.over.length)}${num(r.pa.length)}${num(r.sl.length)}${num(r.out.length)}<td class="mono" style="text-align:center">${r.pto} / ${r.pch}</td><td class="mono cb-bonus">${r.status==='eligible'?peso(Number($('cbAmount').value)||0):r.status==='review'?'<span class="muted" style="font-size:12px;font-weight:600">check</span>':'<span class="muted" style="font-size:13px">—</span>'}</td><td class="mono cb-bonus">${!r.crit.total?'<span class="muted" style="font-size:13px">—</span>':r.status==='eligible'?peso(r.crit.total):r.status==='review'?'<span class="muted" style="font-size:12px;font-weight:600">check</span>':`<span class="muted" style="font-size:12px;text-decoration:line-through" title="Not earned this month">${peso(r.crit.total)}</span>`}</td><td>${pill(r.status)}</td><td style="font-size:12px">${esc(r.why.join(' · '))}</td></tr>`;
       if(open){
         const parts=[];
         if(r.lates.length)parts.push('<b>Late:</b> '+r.lates.map(l=>`${esc(fmtNice(l.date))} (shift ${esc(clock(l.start))}, log-in ${esc(clock(l.login))} · ${l.min<1?'<1':Math.round(l.min)} min${l.min>=60?' — started mid-shift':''})`).join(' · '));
@@ -12678,9 +12674,9 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
       const daysBy=await dayChecks(people,clientsById,start,end);
       cbRows=people.filter(s=>!ncHideNow(s)||(shiftsBy[s.id]||[]).length).map(s=>classify(s,clientsById[s.client_id],ym,{row:byStaff[s.id],shifts:shiftsBy[s.id]||[],days:daysBy[s.id]||[]},today))
         .sort((a,b)=>({eligible:0,review:1,no:2}[a.status]-{eligible:0,review:1,no:2}[b.status])||String(a.staff.full_name).localeCompare(String(b.staff.full_name)));
-      cbRows.forEach(r=>{r.crit=criticalRoleAmount(r.staff.id,critRules);});
+      cbRows.forEach(r=>{r.crit=criticalRole(r.staff.id,critRules);});
       const cutoff=payoutFor(ym);
-      cbMeta={ym,start,end,cutoff,finished:end<today};
+      cbMeta={ym,start,end,cutoff,eom:monthRange(cutoff.slice(0,7)).end,finished:end<today};
       if(cbAmtYm!==ym){cbAmtYm=ym;$('cbAmount').value=stdAmount(ym);} // set on Run, so the amount always belongs to the month on screen
       $('cbPayout').textContent=fmtNice(cutoff)+' payout';
       $('cbStatus').innerHTML=cbMeta.finished?`${esc(monthName(ym))} · ${cbRows.length} active staff checked.`:`<b style="color:var(--gold)">${esc(monthName(ym))} isn't over yet</b> — results so far only. Ledger fill unlocks after the month ends.`;
@@ -12690,6 +12686,8 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     finally{cbBusy=false;$('cbRun').disabled=false;}
   }
   /* ---------- approval: preview → admin ticks → write ---------- */
+  /* 15th payout, plus the end-of-month one (Critical Role Bonus can be set to either). */
+  const both=async(fn,ids)=>(await Promise.all([fn(cbMeta.cutoff,ids),fn(cbMeta.eom,ids)])).flat();
   async function openApproval(){
     if(!cbMeta||!cbMeta.finished)return;
     const amount=Number($('cbAmount').value);
@@ -12697,28 +12695,28 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     $('cbApprove').classList.remove('hide');$('cbPlanBody').innerHTML='<tr><td colspan="7" class="muted">Loading current Ledger values…</td></tr>';
     const ids=cbRows.map(r=>r.staff.id);
     let extras=[],paid=[];
-    try{[extras,paid]=await Promise.all([fetchLedgerExtras(cbMeta.cutoff,ids),fetchPaidCutoffs(cbMeta.cutoff,ids)]);}
+    try{[extras,paid]=(await Promise.all([both(fetchLedgerExtras,ids),both(fetchPaidCutoffs,ids)]));}
     catch(e){$('cbPlanBody').innerHTML=`<tr><td colspan="7">Could not read the Ledger: ${esc(e.message)}</td></tr>`;return;}
-    const cur={};extras.forEach(x=>cur[x.staff_id+'|'+x.field_key]=Number(x.amount));
-    const paidSet=new Set(paid.filter(p=>p.status==='paid').map(p=>p.staff_id));
-    const line=(r,key,amt)=>{ // amt 0 = this person is not set up for this bonus
-      const id=r.staff.id,k=id+'|'+key,has=Object.prototype.hasOwnProperty.call(cur,k),now=has?cur[k]:null;
+    const cur={};extras.forEach(x=>cur[x.staff_id+'|'+x.field_key+'|'+String(x.cutoff_date).slice(0,10)]=Number(x.amount));
+    const paidSet=new Set(paid.filter(p=>p.status==='paid').map(p=>p.staff_id+'|'+String(p.cutoff_date).slice(0,10)));
+    const line=(r,key,amt,cutoff)=>{ // amt 0 = this person is not set up for this bonus
+      const id=r.staff.id,k=id+'|'+key+'|'+cutoff,has=Object.prototype.hasOwnProperty.call(cur,k),now=has?cur[k]:null;
       let target=null,checked=false;
       if(!amt){if(has&&now>0)target=0;} // entered by hand or taken off the list: never ticked for you
       else if(r.status==='eligible'){target=amt;checked=now!==amt;}
       else if(r.status==='review')target=amt;
       else if(has&&now>0){target=0;checked=true;}
-      const locked=paidSet.has(id);
-      return{r,id,key,off:!amt,now,has,target,checked:checked&&!locked,locked,same:target!=null&&has&&now===target};
+      const locked=paidSet.has(id+'|'+cutoff);
+      return{r,id,key,cutoff,off:!amt,now,has,target,checked:checked&&!locked,locked,same:target!=null&&has&&now===target};
     };
-    cbPlan=cbRows.flatMap(r=>[line(r,'completion_bonus',amount),...(cbMeta.ym>=CRITICAL_ROLE_START?[line(r,CRITICAL_ROLE_KEY,r.crit)]:[])]).filter(p=>p.target!=null||(p.has&&!(p.off&&!p.now)));
+    cbPlan=cbRows.flatMap(r=>[line(r,'completion_bonus',amount,cbMeta.cutoff),...(cbMeta.ym>=CRITICAL_ROLE_START?[line(r,CRITICAL_ROLE_KEY,r.crit.mid,cbMeta.cutoff),line(r,CRITICAL_ROLE_KEY,r.crit.eom,cbMeta.eom)]:[])]).filter(p=>p.target!=null||(p.has&&!(p.off&&!p.now)));
     renderPlan();
   }
   function renderPlan(){
     $('cbPlanTitle').textContent=`Add ${cbMeta.ym>=CRITICAL_ROLE_START?'Completion and Critical Role Bonus':'Completion Bonus'} to the ${fmtNice(cbMeta.cutoff)} payout (${monthName(cbMeta.ym)} attendance)`;
     $('cbPlanBody').innerHTML=cbPlan.map((p,i)=>{
       const dis=p.locked||p.target==null||p.same;
-      return `<tr><td><input type="checkbox" data-cb-plan="${i}" ${p.checked&&!dis?'checked':''} ${dis?'disabled':''}></td><td>${esc(p.r.staff.full_name)}</td><td>${p.key===CRITICAL_ROLE_KEY?'<b style="color:var(--gold)">Critical Role</b>':'Completion'}</td><td>${pill(p.r.status)}</td><td class="mono">${p.has?peso(p.now):'— none'}</td><td class="mono ${p.target>0?'cb-plan-amt':''}" style="font-weight:700">${p.target==null?'—':peso(p.target)}</td><td class="muted" style="font-size:12px">${esc(p.locked?'PAID — locked':p.same?'Already in Ledger':(p.off?'Not on the Critical Role list. Tick to remove':p.r.status==='review'?'Tick only if you\'ve confirmed it':p.target===0?'Not eligible — remove':''))}</td></tr>`;
+      return `<tr><td><input type="checkbox" data-cb-plan="${i}" ${p.checked&&!dis?'checked':''} ${dis?'disabled':''}></td><td>${esc(p.r.staff.full_name)}</td><td>${p.key===CRITICAL_ROLE_KEY?`<b style="color:var(--gold)">Critical Role</b>${p.cutoff===cbMeta.eom?`<div class="muted" style="font-size:11px">${esc(fmtNice(p.cutoff))} payout</div>`:''}`:'Completion'}</td><td>${pill(p.r.status)}</td><td class="mono">${p.has?peso(p.now):'— none'}</td><td class="mono ${p.target>0?'cb-plan-amt':''}" style="font-weight:700">${p.target==null?'—':peso(p.target)}</td><td class="muted" style="font-size:12px">${esc(p.locked?'PAID — locked':p.same?'Already in Ledger':(p.off?'Not on the Critical Role list. Tick to remove':p.r.status==='review'?'Tick only if you\'ve confirmed it':p.target===0?'Not eligible — remove':''))}</td></tr>`;
     }).join('')||'<tr><td colspan="7" class="muted">Nothing to add.</td></tr>';
     document.querySelectorAll('[data-cb-plan]').forEach(el=>el.onchange=()=>{cbPlan[Number(el.dataset.cbPlan)].checked=el.checked;planCount();});
     $('cbConfirm').checked=false;planCount();$('cbPlanMsg').textContent='';
@@ -12736,18 +12734,18 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     $('cbApproveBtn').disabled=true;$('cbPlanMsg').textContent='Saving…';
     try{
       // re-check PAID right before writing
-      const paid=await fetchPaidCutoffs(cbMeta.cutoff,[...new Set(todo.map(p=>p.id))]);
-      const paidSet=new Set(paid.filter(p=>p.status==='paid').map(p=>p.staff_id));
-      const go=todo.filter(p=>!paidSet.has(p.id));
+      const paid=await both(fetchPaidCutoffs,[...new Set(todo.map(p=>p.id))]);
+      const paidSet=new Set(paid.filter(p=>p.status==='paid').map(p=>p.staff_id+'|'+String(p.cutoff_date).slice(0,10)));
+      const go=todo.filter(p=>!paidSet.has(p.id+'|'+p.cutoff));
       const stamp=new Date().toISOString();
       for(const key of ['completion_bonus',CRITICAL_ROLE_KEY]){
         const part=go.filter(p=>p.key===key);if(!part.length)continue;
-        const {error}=await sb.from('ledger_extras').upsert(part.map(p=>({staff_id:p.id,cutoff_date:cbMeta.cutoff,field_key:key,amount:p.target,updated_by:me.id,updated_at:stamp})),{onConflict:'staff_id,cutoff_date,field_key'});
+        const {error}=await sb.from('ledger_extras').upsert(part.map(p=>({staff_id:p.id,cutoff_date:p.cutoff,field_key:key,amount:p.target,updated_by:me.id,updated_at:stamp})),{onConflict:'staff_id,cutoff_date,field_key'});
         if(error)throw key===CRITICAL_ROLE_KEY?new Error('Critical Role Bonus was not saved (any Completion Bonus lines were): '+error.message):error;
       }
-      const after=await fetchLedgerExtras(cbMeta.cutoff,[...new Set(go.map(p=>p.id))]);
-      const got={};after.forEach(x=>got[x.staff_id+'|'+x.field_key]=Number(x.amount));
-      const bad=go.filter(p=>got[p.id+'|'+p.key]!==p.target);
+      const after=await both(fetchLedgerExtras,[...new Set(go.map(p=>p.id))]);
+      const got={};after.forEach(x=>got[x.staff_id+'|'+x.field_key+'|'+String(x.cutoff_date).slice(0,10)]=Number(x.amount));
+      const bad=go.filter(p=>got[p.id+'|'+p.key+'|'+p.cutoff]!==p.target);
       $('cbPlanMsg').innerHTML=bad.length?`<span style="color:var(--rose)">Saved, but ${bad.length} didn't verify: ${esc(bad.map(p=>p.r.staff.full_name).join(', '))}. Refresh and check the Ledger.</span>`
         :`<span style="color:var(--teal)">✅ Approved, saved and verified ${go.length} change${go.length===1?'':'s'} for the ${esc(fmtNice(cbMeta.cutoff))} payout.</span>${todo.length>go.length?` Skipped ${todo.length-go.length} (marked PAID meanwhile).`:''} Open Contractor Ledger → that payout to see them.`;
       const keep=$('cbPlanMsg').innerHTML;
@@ -12759,7 +12757,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     if(!cbRows.length||!cbMeta)return alert('Press Run check first.');
     const q=v=>{const s=String(v??'');return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
     const lines=[['Staff','Client','Hire date','Workdays','Lates','Late dates','Under 8h','Under 8h dates','Left early','Left early dates','Over-break days','Over-break dates','PA','SL','OUT','OUT dates','PTO','PCH','Critical Role Bonus','Status','Why'].join(',')];
-    filtered().forEach(r=>lines.push([r.staff.full_name,r.client?.name||'',r.hire||'',r.workdays,r.lates.length,r.lates.map(l=>l.date).join(' '),r.short.length,r.short.map(x=>x.date).join(' '),r.early.length,r.early.map(x=>x.date).join(' '),r.over.length,r.over.map(x=>x.date).join(' '),r.pa.length,r.sl.length,r.out.length,r.out.join(' '),r.pto,r.pch,r.crit&&r.status==='eligible'?r.crit:'',{eligible:'Eligible',no:'Not eligible',review:'Review'}[r.status],r.why.join('; ')].map(q).join(',')));
+    filtered().forEach(r=>lines.push([r.staff.full_name,r.client?.name||'',r.hire||'',r.workdays,r.lates.length,r.lates.map(l=>l.date).join(' '),r.short.length,r.short.map(x=>x.date).join(' '),r.early.length,r.early.map(x=>x.date).join(' '),r.over.length,r.over.map(x=>x.date).join(' '),r.pa.length,r.sl.length,r.out.length,r.out.join(' '),r.pto,r.pch,r.crit.total&&r.status==='eligible'?r.crit.total:'',{eligible:'Eligible',no:'Not eligible',review:'Review'}[r.status],r.why.join('; ')].map(q).join(',')));
     const blob=new Blob(['\ufeff'+lines.join('\n')],{type:'text/csv;charset=utf-8;'});
     const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`completion-bonus-${cbMeta.ym}.csv`;a.click();URL.revokeObjectURL(a.href);
   }
@@ -16102,9 +16100,9 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     el('scbBody').innerHTML=`<div class="scb-summary"><div class="scb-outcome">${esc(summary)}<div class="scb-approval ${cls}">${esc(approval)}</div></div>
       <div class="scb-amount"><label>Standard bonus · when earned</label><b class="mono scb-gold">${money(CompletionBonus._stdAmount(ym))}</b></div>
       <div class="scb-amount"><label>In your Ledger · ${esc(fmtNice(CompletionBonus._payoutFor(ym)))}</label><b class="mono">${money(saved.amount)}</b></div></div>
-      ${saved.critStd>0||saved.crit>0?`<div class="scb-summary"><div class="scb-outcome">⭐ Critical Role Bonus<div class="scb-approval">Same rule and payout date as your Completion Bonus</div></div>
+      ${saved.critStd>0||saved.crit>0?`<div class="scb-summary"><div class="scb-outcome">⭐ Critical Role Bonus<div class="scb-approval">Same rule as your Completion Bonus</div></div>
       <div class="scb-amount"><label>Your bonus · when earned</label><b class="mono scb-gold">${money(saved.critStd)}</b></div>
-      <div class="scb-amount"><label>In your Ledger · ${esc(fmtNice(CompletionBonus._payoutFor(ym)))}</label><b class="mono">${money(saved.crit)}</b></div></div>`:''}
+      <div class="scb-amount"><label>In your Ledger · ${esc(saved.critOn)}</label><b class="mono">${money(saved.crit)}</b></div></div>`:''}
       <div class="scb-checks">${checks.map(([label,n,bad])=>`<div class="scb-check"><span>${label}</span><b class="mono ${bad?'scb-rose':'scb-teal'}">${esc(n)}</b></div>`).join('')}</div>
       <div class="scb-foot"><p>PTO: ${r.pto} ${r.pto===1?'day':'days'} · PCH: ${r.pch} ${r.pch===1?'day':'days'} &nbsp; Neither affects eligibility.</p>
       <details><summary>${knownIssues?'View '+knownIssues+' issue'+(knownIssues===1?'':'s')+' & rules':'View details & rules'}</summary>${detailHtml(r,ym)}</details></div>`;
@@ -16139,14 +16137,17 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
       });
       const row=YTDAttendanceMath.computeRows([staff],{[client.id]:client},{start,end},att,[],[])[0];
       const days=checksFromAttendance(staff,client,att,start,end);
-      const critStd=ym>=CRITICAL_ROLE_START?criticalRoleAmount(staff.id,await window.ContractFee._fetchRules()):0;
+      const critStd=ym>=CRITICAL_ROLE_START?criticalRole(staff.id,await window.ContractFee._fetchRules()):{mid:0,eom:0,total:0};
+      const saved=amountFromLedger(staff,cutoff,extras,paid),eomCut=CompletionBonus._monthRange(cutoff.slice(0,7)).end;
+      let critSaved=saved.crit;
+      if(critStd.eom>0){const [e2,p2]=await Promise.all([EarningsData.fetchLedgerExtrasStrict(sb,eomCut,[id]),EarningsData.fetchPaidCutoffsStrict(sb,eomCut,[id])]);critSaved+=amountFromLedger(staff,eomCut,e2,p2).crit;}
       if(!current())return;
       const r=CompletionBonus._classify(staff,client,ym,{row,shifts:att.shifts,days},phDate(new Date()));
       // An unresolved historic punch is not a clean, confirmed month.
       const unresolved=att.shifts.some(s=>!s.logout_at&&shiftAnchorDate(s)<phDate(new Date()))
         ||att.entries.some(e=>!e.ended_at&&shiftDateOf(e,buildShiftDateMap(att.shifts))<phDate(new Date()));
       if(r.status==='eligible'&&unresolved){r.status='review';r.why=['An earlier shift or activity is still open. Ask admin to review it.'];}
-      render(r,ym,{...amountFromLedger(staff,cutoff,extras,paid),critStd},end>=phDate(new Date()));keep(ym);
+      render(r,ym,{...saved,crit:critSaved,critStd:critStd.total,critOn:[critStd.mid||!critStd.eom?cutoff:'',critStd.eom?eomCut:''].filter(Boolean).map(fmtNice).join(' + ')},end>=phDate(new Date()));keep(ym);
     }catch(error){
       if(current()){
         badge('Needs review','scb-review');
@@ -18269,7 +18270,7 @@ ${ok?`<li><b>Your hourly rate</b> comes from your <b>base contract fee of ${base
 <li><b>Extended-Hours Fee Differential</b> (night differential) is an extra 10% of your hourly rate for paid hours worked from 10PM to 6AM PHT. These hours are already part of your worked hours. They are not additional hours. The most you can get is ${cap} per payout.</li>
 <li><b>Your 60min Break</b> does not count as paid time. If your client has an unpaid lunch and you did not log a 60min Break on a night shift, 60 minutes are still deducted and the shift is marked ⚠.</li>
 <li><b>PCH/PTO Pay</b> = your daily rate (${ok?`${base} ÷ 22 = ${peso(r.monthly/22)}`:'base contract fee ÷ 22'}) × approved PCH/PTO days. Each one is marked <b>PCH</b> or <b>PTO</b> on its date in the shift-by-shift detail. No hours or night differential are added to these days. <b>UCH</b> marks an unpaid client holiday: it is not paid and not counted as an absence.</li>
-<li><b>Completion Bonus</b> is paid on the 15th payout only, once the PM approves it.${Number(r.extras[CRITICAL_ROLE_KEY])>0?' <b>Critical Role Bonus</b> follows the same rule and payout.':''} Other bonuses and allowances are normally paid on the end-of-month payout.</li>
+<li><b>Completion Bonus</b> is paid on the 15th payout only, once the PM approves it.${Number(r.extras[CRITICAL_ROLE_KEY])>0?' <b>Critical Role Bonus</b> follows the same rule.':''} Other bonuses and allowances are normally paid on the end-of-month payout.</li>
 <li><b>Fee Advance</b> is the part of your approved advance that is due this payout. <b>Adjustments</b> are corrections. A minus (−) lowers your pay and a plus (+) adds to it.</li>
 <li><b>Net Amount Payable</b> = Total Contract Fee + Extended-Hours Fee Differential + Extended-Hours + PCH/PTO Pay + Sub Total. The Adjustments Subtotal is then taken off if it shows a minus (−), or added if it shows a plus (+).</li>
 <li>A dash (–) means there is no amount for that item this payout. If something looks wrong, tell your PM before the payout date.</li>
