@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-31-b86">
+<meta name="smb-build" content="2026-12-31-b87">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -840,16 +840,20 @@ th.eg-new,td.eg-new{background:rgba(242,184,75,.07)}
     <!-- ---------- LIVE STATUS (admin, plus staff granted view access) ---------- -->
     <!-- ---------- CALENDAR: staff My Calendar + admin Live Status → Team Calendar ---------- -->
     <section id="v-cal" class="hide"><div id="tcRootStaff"></div></section>
+    <section id="v-presence" class="hide">
+      <div class="row status-sub hide"><button class="btn btn-ghost" onclick="go('v-status')">📡 Live Roster</button><button class="btn btn-ghost" onclick="go('v-teamcal')">📅 Team Calendar</button><button class="btn btn-ghost" onclick="go('v-devices')">💻 Device Log</button><button class="btn btn-gold" onclick="go('v-presence')">🏠 Presence</button></div>
+      <div id="prcRoot"></div>
+    </section>
     <section id="v-devices" class="hide">
-      <div class="row status-sub hide"><button class="btn btn-ghost" onclick="go('v-status')">📡 Live Roster</button><button class="btn btn-ghost" onclick="go('v-teamcal')">📅 Team Calendar</button><button class="btn btn-gold" onclick="go('v-devices')">💻 Device Log</button></div>
+      <div class="row status-sub hide"><button class="btn btn-ghost" onclick="go('v-status')">📡 Live Roster</button><button class="btn btn-ghost" onclick="go('v-teamcal')">📅 Team Calendar</button><button class="btn btn-gold" onclick="go('v-devices')">💻 Device Log</button><button class="btn btn-ghost" onclick="go('v-presence')">🏠 Presence</button></div>
       <div id="dvRoot"></div>
     </section>
     <section id="v-teamcal" class="hide grid" style="gap:16px">
-      <div class="row status-sub hide"><button class="btn btn-ghost" onclick="go('v-status')">📡 Live Roster</button><button class="btn btn-gold" onclick="go('v-teamcal')">📅 Team Calendar</button><button class="btn btn-ghost" onclick="go('v-devices')">💻 Device Log</button></div>
+      <div class="row status-sub hide"><button class="btn btn-ghost" onclick="go('v-status')">📡 Live Roster</button><button class="btn btn-gold" onclick="go('v-teamcal')">📅 Team Calendar</button><button class="btn btn-ghost" onclick="go('v-devices')">💻 Device Log</button><button class="btn btn-ghost" onclick="go('v-presence')">🏠 Presence</button></div>
       <div id="tcRootAdmin"></div>
     </section>
     <section id="v-status" class="hide grid" style="gap:16px">
-      <div class="row status-sub hide"><button class="btn btn-gold" onclick="go('v-status')">📡 Live Roster</button><button class="btn btn-ghost" onclick="go('v-teamcal')">📅 Team Calendar</button><button class="btn btn-ghost" onclick="go('v-devices')">💻 Device Log</button></div>
+      <div class="row status-sub hide"><button class="btn btn-gold" onclick="go('v-status')">📡 Live Roster</button><button class="btn btn-ghost" onclick="go('v-teamcal')">📅 Team Calendar</button><button class="btn btn-ghost" onclick="go('v-devices')">💻 Device Log</button><button class="btn btn-ghost" onclick="go('v-presence')">🏠 Presence</button></div>
       <div class="grid" style="grid-template-columns:repeat(5,1fr)">
         <div class="stat"><div class="k">On shift now</div><div class="v" id="stOn">—</div></div>
         <div class="stat"><div class="k">On break</div><div class="v" style="color:var(--gold)" id="stBreak">—</div></div>
@@ -3584,6 +3588,7 @@ const PAGES={
   'v-status':['📡 Live Status','Live Status','Who is on shift right now'],
   'v-cal':['📅 My Calendar','My Calendar','Team schedule — meetings, coaching sessions and time off'],
   'v-teamcal':['📅 Team Calendar','Live Status · Team Calendar','Meetings, coaching and time off — synced with Google Calendar'],
+  'v-presence':['🏠 Presence','Live Status · Presence','Random checks and idle time for work-from-home shifts'],
   'v-devices':['💻 Device Log','Live Status · Device Log','Which device each log-in came from, and phone passes'],
   'v-staff' :['👥 Staff & Clients','Staff & Clients','Add or remove staff, manage client shifts · Rules tab for activity & billing rules'],
   'v-benefits':['🎁 SMB Benefits','SMB Benefits','Nominate standing allowance & bonus rules — amount, payout window, and eligible staff'],
@@ -3603,7 +3608,7 @@ const PAGES={
 };
 let view='v-punch';
 /* sub-tab groups (Rendy 2026-10-19): Rules + PTO Credits live in Staff & Clients; payroll tabs live under Contractor Ledger ("Payroll") for admins */
-function navParentOf(v){ if(v==='v-teamcal'||v==='v-devices')return 'v-status'; if(v==='v-policy'||v==='v-pto'||v==='v-files')return 'v-staff'; if(v==='v-feeadv')return 'v-adjustments'; if(me?.role==='admin'&&(v==='v-eod'||v==='v-pmeval'||v==='v-shield'))return 'v-portal'; if(me?.role==='admin'&&(v==='v-sheets'||v==='v-invoice'||v==='v-earning'||v==='v-cbonus'||v==='v-incentive'||v==='v-expense'))return 'v-ledger'; return v; }
+function navParentOf(v){ if(v==='v-teamcal'||v==='v-devices'||v==='v-presence')return 'v-status'; if(v==='v-policy'||v==='v-pto'||v==='v-files')return 'v-staff'; if(v==='v-feeadv')return 'v-adjustments'; if(me?.role==='admin'&&(v==='v-eod'||v==='v-pmeval'||v==='v-shield'))return 'v-portal'; if(me?.role==='admin'&&(v==='v-sheets'||v==='v-invoice'||v==='v-earning'||v==='v-cbonus'||v==='v-incentive'||v==='v-expense'))return 'v-ledger'; return v; }
 const ADMIN_NAV_DEFAULT=['v-rewards','v-status','v-punch','v-staff','v-benefits','v-adjustments','v-adherence','v-corr','v-ledger','v-reqadmin','v-portal','v-perf','v-ytd']; // EOD + PM Evaluation are sub-tabs of PM Bulletin Board for admins (Rendy 2026-12-23)
 let adminNavOrder=null, navArranging=false, navArrDraft=null, navFirstBuild=true;
 /* saved order -> valid order: drop unknown/duplicate ids, append any new tabs at the end */
@@ -3730,7 +3735,7 @@ function ncToggle(){
   }catch(e){ console.error('ncToggle',e); }
 }
 function go(v){
-  if((v==='v-devices'||v==='v-ytd'||v==='v-pto'||v==='v-rewards'||v==='v-files'||v==='v-cbonus'||v==='v-incentive'||v==='v-expense'||v==='v-earning'||v==='v-feeadv')&&me?.role!=='admin')v='v-punch';
+  if((v==='v-devices'||v==='v-presence'||v==='v-ytd'||v==='v-pto'||v==='v-rewards'||v==='v-files'||v==='v-cbonus'||v==='v-incentive'||v==='v-expense'||v==='v-earning'||v==='v-feeadv')&&me?.role!=='admin')v='v-punch';
   if(v==='v-teamcal'&&me?.role!=='admin')v='v-cal';
   if(v==='v-cal'&&me?.role==='admin')v='v-teamcal';
   view=v;
@@ -3744,6 +3749,7 @@ function go(v){
   $('nav').querySelectorAll('button').forEach(b=>b.className=(b.dataset.v===v||(b.dataset.v===navParentOf(v))?'on':''));
   if(v==='v-status'){initFilters();loadRoster(lsAgeSec()>=LS_COOL_SEC);}
   if(v==='v-devices'){window.DeviceLog?.open();}
+  if(v==='v-presence'){window.PresenceCheck?.open();}
   if(v==='v-staff'){renderStaffAdmin();}
   if(v==='v-benefits'){renderBenefits();}
   if(v==='v-adjustments'){renderAdjustments();}
@@ -17976,6 +17982,7 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
     'v-cal':'schedule meeting coaching holiday calendar',
     'v-teamcal':'schedule meeting coaching holiday calendar',
     'v-status':'online who on shift roster absent today',
+    'v-presence':'work from home wfh idle online productivity check',
     'v-devices':'phone mobile pass block cheat ip laptop computer log',
     'v-eod':'report daily weekly eow end of day',
     'v-adherence':'late tardy overbreak over break lunch attendance',
@@ -18004,7 +18011,7 @@ ${hist.length?hist.map(r=>`<tr><td class="mono">${esc(r.cert_no||'—')}</td><td
     'v-earning':'roi margin profit fx',
     'v-ytd':'year end bonus 13th month absent attendance yeb'
   };
-  const ADMIN_SUB=['v-teamcal','v-devices','v-eod','v-pmeval','v-shield','v-policy','v-pto','v-files','v-feeadv','v-sheets','v-invoice','v-cbonus','v-incentive','v-expense','v-earning'];
+  const ADMIN_SUB=['v-teamcal','v-devices','v-presence','v-eod','v-pmeval','v-shield','v-policy','v-pto','v-files','v-feeadv','v-sheets','v-invoice','v-cbonus','v-incentive','v-expense','v-earning'];
   const isAdm=()=>!!me&&me.role==='admin';
   const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
   const wordsOf=s=>norm(s).split(/[^a-z0-9]+/).filter(Boolean);
@@ -18547,5 +18554,6 @@ ${row('Adjustments Subtotal',ded(r.deductionSubtotal),'','sl-t')}</div>
 <script src="training.js?v=2027a"></script>
 <!-- Phone block + device log, and staff themes (2026-12-27): bump ?v= when either file changes -->
 <script src="device.js?v=1"></script>
+<script src="presence.js?v=1"></script>
 <script src="themes.js?v=1"></script>
 </body></html>
