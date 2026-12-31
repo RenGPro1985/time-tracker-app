@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-31-b84">
+<meta name="smb-build" content="2026-12-31-b85">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -2111,7 +2111,8 @@ const RULE_DRIVEN_KEYS=new Set(['relationship_bonus','meal_allowance','statutory
 /* SMB Benefits tab config: which fields exist, and how many independent rows ("slots") each
    gets. Incentive/Contest Award and Reimbursable Expenses get 3 rows so different amounts can
    go to different staff groups in the same period (per Rendy, 2026-09-20). */
-/* Critical Role Bonus [Rendy, 2026-12-31]: one SMB Benefits line (amount, payout window, staff). It is never
+/* Critical Role Bonus [Rendy, 2026-12-31]: two SMB Benefits lines (slots 1 and 2), each with its own amount, payout
+   window and staff; someone on both lines gets the sum. It is never
    paid by the rule itself (not in RULE_DRIVEN_KEYS): same conditions as the Completion Bonus, checked and
    approved in Payroll → Completion Bonus, paid the month after on the payout window(s) ticked. */
 const CRITICAL_ROLE_KEY='critical_role_bonus',CRITICAL_ROLE_START='2027-01'; // first attendance month (paid Feb 2027)
@@ -2125,7 +2126,7 @@ const BENEFIT_RULE_FIELDS=[
   {key:'meal_allowance',label:'Meal/Rice Allowance'},
   {key:'statutory_allowance',label:'Statutory Allowance'},
   {key:'workspace_allowance',label:'Workspace/Facilities Allowance'},
-  {key:CRITICAL_ROLE_KEY,label:'Critical Role Bonus',custom:true,note:'No lates or absences for the month, same as Completion Bonus'},
+  {key:CRITICAL_ROLE_KEY,label:'Critical Role Bonus',multi:2,custom:true,note:'No lates or absences for the month, same as Completion Bonus'},
   {key:'scope_differential',label:'Scope Differential Fee',multi:3},
   {key:'adhoc_project_fee',label:'Ad Hoc Project Fee'},
   {key:'incentive_award',label:'Incentive/Contest Award',multi:3},
