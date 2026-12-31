@@ -60,6 +60,20 @@ export function registerReview(ctx) {
     const { error } = await admin.from('review_participants').update({ rate_starts_on: starts_on }).eq('cycle_id', cycleId).not('applied_at', 'is', null).not('rate_starts_on', 'is', null).is('rate_active_at', null);
     if (error) throw error;
   }
+  // ---------- hold until released (2026-12-31, Rendy) ----------
+  // An approved rate starts only after that person's result is released. If the start date passes
+  // while it is still on hold, it moves to the next cutoff (never backdated).
+  const nextCutoff = d => { const [y, m, day] = d.split('-').map(Number), p2 = n => String(n).padStart(2, '0');
+    if (day <= 5) return `${y}-${p2(m)}-05`; if (day <= 21) return `${y}-${p2(m)}-21`;
+    return m === 12 ? `${y + 1}-01-05` : `${y}-${p2(m + 1)}-05`; };
+  const isRaise = p => Number(p.new_rate) > Number(p.current_rate);
+  const isLeaving = (term, c) => !!term && String(term).slice(0, 10) < String(c.fee_effective); // last day is before the new rates start
+  async function moveHeld() {
+    const t = today(), d = nextCutoff(t);
+    const { data, error } = await admin.from('review_participants').update({ rate_starts_on: d }).not('applied_at', 'is', null).is('released_at', null).is('rate_active_at', null).lt('rate_starts_on', t).select('cycle_id');
+    if (error) throw error;
+    for (const id of [...new Set((data || []).map(p => p.cycle_id))]) { const { error: e2 } = await admin.from('review_cycles').update({ fee_effective: d }).eq('id', id).lt('fee_effective', t); if (e2) throw e2; }
+  }
   // Switch the roster to the new rate once its start date arrives. Safe to repeat.
   async function activate(p) {
     const { data: st, error: e0 } = await admin.from('staff').select('monthly_rate').eq('id', p.staff_id).single(); if (e0) throw e0;
@@ -69,7 +83,8 @@ export function registerReview(ctx) {
   }
   async function sweep() {
     try {
-      const { data, error } = await admin.from('review_participants').select('cycle_id, staff_id, current_rate, new_rate').not('applied_at', 'is', null).is('rate_active_at', null).lte('rate_starts_on', today());
+      await moveHeld();
+      const { data, error } = await admin.from('review_participants').select('cycle_id, staff_id, current_rate, new_rate').not('applied_at', 'is', null).not('released_at', 'is', null).is('rate_active_at', null).lte('rate_starts_on', today());
       if (error) throw error;
       for (const p of data || []) { try { await activate(p); } catch (e) { console.error('review: rate start', p.staff_id, e.message); } }
     } catch (e) { console.error('review: rate start sweep', e.message); }
@@ -104,12 +119,13 @@ export function registerReview(ctx) {
   // For the Statements of Work card: who should wait, who is due, whose YTD is done.
   async function sowReminder() {
     const c = await currentCycle(); if (!c) return null;
-    const { data: ps, error } = await admin.from('review_participants').select('staff_id').eq('cycle_id', c.id); if (error) throw error;
+    const { data: ps, error } = await admin.from('review_participants').select('staff_id, current_rate, new_rate, released_at, rate_active_at').eq('cycle_id', c.id); if (error) throw error;
+    const waiting = (ps || []).filter(p => isRaise(p) && !p.rate_active_at);
     const started = (await startedWithSow()).filter(p => p.cycle_id === c.id);
     // someone whose roster rate was later changed by hand is no longer waiting on this rate
     const { data: live } = started.length ? await admin.from('staff').select('id, monthly_rate').in('id', started.map(p => p.staff_id)) : { data: [] };
     const onRate = p => (live || []).some(x => x.id === p.staff_id && Number(x.monthly_rate) === Number(p.new_rate));
-    return { starts_on: c.fee_effective, today: today(), people: (ps || []).map(p => p.staff_id), due: started.filter(p => !p.sows.length && onRate(p)).map(p => p.staff_id), ytd_done: started.filter(p => p.rate_ytd_at).map(p => p.staff_id), started: started.map(p => p.staff_id) };
+    return { starts_on: c.fee_effective, today: today(), people: waiting.map(p => p.staff_id), held: waiting.filter(p => !p.released_at).map(p => p.staff_id), from: Object.fromEntries(started.map(p => [p.staff_id, p.rate_starts_on])), due: started.filter(p => !p.sows.length && onRate(p)).map(p => p.staff_id), ytd_done: started.filter(p => p.rate_ytd_at).map(p => p.staff_id), started: started.map(p => p.staff_id) };
   }
 
   // ---------------- staff ----------------
@@ -207,11 +223,14 @@ export function registerReview(ctx) {
         admin.from('review_submissions').select('kind, reviewer_id, reviewee_id, ratings, answers, status, declined, submitted_at').eq('cycle_id', c.id)
       ]);
       const S = subs || [];
+      const pids = (parts || []).map(p => p.staff_id);
+      const { data: terms, error: eT } = pids.length ? await admin.from('staff').select('id, termination_date').in('id', pids) : { data: [] }; if (eT) throw eT;
+      const termOf = Object.fromEntries((terms || []).map(t => [t.id, t.termination_date]));
       const participants = (parts || []).map(p => {
         const self = S.find(s => s.kind === 'self' && s.reviewee_id === p.staff_id) || null;
         const ps = peerSummary(S, p.staff_id);
         const declinedN = S.filter(s => s.kind === 'peer' && s.reviewee_id === p.staff_id && s.status === 'submitted' && s.declined).length;
-        return { ...p, self: self ? { status: self.status, ratings: self.status === 'submitted' ? self.ratings : null, answers: self.status === 'submitted' ? self.answers : null } : null, peer: { ...ps, declined: declinedN } };
+        return { ...p, leaving: isLeaving(termOf[p.staff_id], c) ? termOf[p.staff_id] : null, self: self ? { status: self.status, ratings: self.status === 'submitted' ? self.ratings : null, answers: self.status === 'submitted' ? self.answers : null } : null, peer: { ...ps, declined: declinedN } };
       });
       // progress per reviewer (counts only — never which feedback is whose)
       const progress = {};
@@ -308,12 +327,17 @@ export function registerReview(ctx) {
       const caller = await requireAdmin(req, res); if (!caller) return;
       const c = await currentCycle(); if (!c) throw bad('No review cycle.');
       const ids = Array.isArray(req.body?.staff_ids) ? req.body.staff_ids : [];
-      const { data: parts } = await admin.from('review_participants').select('staff_id, finalized_at, released_at').eq('cycle_id', c.id).in('staff_id', ids);
-      const ready = (parts || []).filter(p => p.finalized_at && !p.released_at).map(p => p.staff_id);
+      const { data: parts, error: e0 } = await admin.from('review_participants').select('staff_id, finalized_at, released_at, applied_at, current_rate, new_rate').eq('cycle_id', c.id).in('staff_id', ids); if (e0) throw e0;
+      const { data: terms, error: eT } = await admin.from('staff').select('id, termination_date').in('id', ids); if (eT) throw eT;
+      const left = new Set((terms || []).filter(t => isLeaving(t.termination_date, c)).map(t => t.id));
+      // a raise that is not approved yet stays unreleased: the result would show the contractor that rate
+      const ready = (parts || []).filter(p => p.finalized_at && !p.released_at && !left.has(p.staff_id) && (p.applied_at || !isRaise(p))).map(p => p.staff_id);
       if (!ready.length) return res.json({ ok: true, released: 0 });
+      await moveHeld(); // released late → next cutoff
       const now = new Date().toISOString();
       const { error } = await admin.from('review_participants').update({ released_at: now, updated_at: now }).eq('cycle_id', c.id).in('staff_id', ready);
       if (error) throw error;
+      await sweep(); // start date is today? switch right away
       const { data: people } = await admin.from('staff').select('id, full_name, email').in('id', ready);
       for (const s of people || []) {
         try {
