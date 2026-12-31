@@ -21,6 +21,7 @@ import { buildSowPdf } from './sow.js';
 import { registerReview } from './review.js';
 import { registerOffice } from './office.js';
 import { registerDevice } from './device.js';
+import { registerAnnounce } from './announce.js';
 import { registerPmEval } from './pmeval.js';
 import { registerDriveBackup } from './drivebackup.js';
 import { registerCoe } from './coe.js';
@@ -1710,6 +1711,8 @@ var calendar = registerCalendar({ app, admin, requireAdmin, requireActiveUser, s
 
 // ---------- Annual Service Review → server/review.js ----------
 var review = registerReview({ app, admin, requireAdmin, requireActiveUser, sendDmOnce, dmBlocks, PORTAL_URL });
+// ---------- One-time staff DMs → server/announce.js ----------
+registerAnnounce({ app, admin, requireAdmin, sendDmOnce, dmBlocks, slackUserIdFor, PORTAL_URL });
 // ---------- Office Necessities → server/office.js ----------
 registerOffice({ app, admin, requireAdmin, requireActiveUser, sendDmOnce, dmBlocks, PORTAL_URL, upload, BUCKET: PORTAL_BUCKET });
 // ---------- Phone pass requests: Slack DM to admins → server/device.js ----------
