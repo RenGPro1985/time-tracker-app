@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-31-b87">
+<meta name="smb-build" content="2027-01-01-b88">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -10485,7 +10485,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     return {ready:true,a:r2(a),sf:sf==null?null:r2(sf),pv:pv==null?null:r2(pv),rel:Number(rel),wA,wP,wS,wR:W.rel,total,band:band.name,bandPct,pct:pctOut,overridden:pctOut!==bandPct,manual,current:cur,newRate:nw,bandRate:Math.round(cur*(1+bandPct/100))};
   }
 
-  let D=null, ST=null, tab='overview', selId=null, edits={}, loading=false, feeCtx=null, msg='';
+  let D=null, ST=null, tab='overview', selId=null, edits={}, loading=false, feeCtx=null, msg='', fClient='', fStaff='', hideRoi=(()=>{try{return localStorage.getItem('prHideRoi')==='1';}catch(_){return false;}})();
   const call=(path,body)=>api(path,body?{method:'POST',body:JSON.stringify(body)}:{});
   const staffById=id=>(staffList||[]).find(s=>s.id===id);
   const nameOf=id=>staffById(id)?.full_name||'—';
@@ -10755,9 +10755,56 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     const m=tenureStr(String(h).slice(0,10)).match(/^(\d+) YRS, (\d+) MOS, (\d+) DAYS$/);if(!m)return '';
     const u=(n,w)=>n+' '+w+(n===1?'':'s'),y=+m[1],mo=+m[2],d=+m[3];
     return y||mo?[y?u(y,'yr'):'',mo?u(mo,'mo'):''].filter(Boolean).join(' '):u(d,'day');}
+  /* Results filters + 1-on-1 view [Rendy, 2027-01-01].
+     Any filter hides the company totals and the bulk buttons. The 1-on-1 view covers the whole portal and
+     holds only that person's own details: no other names, ROI, override tags, reasons or hold status. */
+  const clientKey=id=>staffById(id)?.client_id||'none';
+  function filterBar(all){
+    const cs=[...new Map(all.map(x=>[clientKey(x.p.staff_id),clientOf(x.p.staff_id)])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
+    const ss=all.filter(x=>!fClient||clientKey(x.p.staff_id)===fClient).map(x=>[x.p.staff_id,nameOf(x.p.staff_id)]).sort((a,b)=>a[1].localeCompare(b[1]));
+    const one=fStaff&&all.find(x=>x.p.staff_id===fStaff), wait=one&&one.sc.ready&&isRaise(one.p,one.sc)&&!one.p.applied_at;
+    const opt=(v,l,cur)=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(l)}</option>`;
+    return `<div class="note" style="margin-bottom:12px"><div class="row" style="gap:10px;flex-wrap:wrap;align-items:center">
+      <label for="prFClient" style="margin:0">Client</label><select id="prFClient" style="width:auto">${opt('','All clients',fClient)}${cs.map(([k,n])=>opt(k,n,fClient)).join('')}</select>
+      <label for="prFStaff" style="margin:0">Staff</label><select id="prFStaff" style="width:auto">${opt('','All staff',fStaff)}${ss.map(([k,n])=>opt(k,n,fStaff)).join('')}</select>
+      ${fClient||fStaff?'<button class="btn btn-ghost" id="prFClear">Clear</button>':''}
+      <button class="btn btn-teal" id="prOneOpen" ${one&&one.sc.ready?'':'disabled'}>Open 1-on-1 view</button>
+      <label for="prHideRoi" style="margin:0 0 0 auto;display:inline-flex;gap:6px;align-items:center;cursor:pointer;white-space:nowrap"><input type="checkbox" id="prHideRoi" style="width:auto" ${hideRoi?'checked':''}> Hide ROI</label></div>
+      <div style="font-size:12.5px;margin-top:6px">${wait?`<b>Not approved yet:</b> this new rate can still change.`:one?'Open the 1-on-1 view before you share your screen. It shows only this person.':'Pick a staff name to open their 1-on-1 view. It shows only that person, so it is safe to share on screen.'}</div></div>`;
+  }
+  function oneOnOne(id){
+    const p=D.participants.find(x=>x.staff_id===id),sc=p&&scoreFor(p);if(!sc?.ready)return;
+    const day=feeDay(p),a=feeCalc(id,sc.current,day),b=feeCalc(id,sc.newRate,day),up=sc.newRate>sc.current,dev=p.review_type==='dev';
+    const col=dev?'var(--ink)':(BAND_COL[sc.band]||'var(--ink)'),num='class="mono" style="text-align:right;white-space:nowrap"',mid='class="mono" style="text-align:center"';
+    const keys=a&&b?[...new Set([...a.lines,...b.lines].map(l=>l.label))]:[],find=(c,k)=>c.lines.find(l=>l.label===k),amt=l=>l?php(l.amount):'—';
+    const peers=p.peer?.count>=3,ten=tenureShort(id),stat=(k,v,n)=>`<div class="stat"><div class="k">${k}</div><div class="v" style="font-size:20px">${v}</div>${n?`<div style="font-size:12.5px;color:var(--teal)">${n}</div>`:''}</div>`;
+    document.getElementById('prOneOverlay')?.remove();
+    const ov=document.createElement('div');ov.id='prOneOverlay';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label','1-on-1 view');
+    ov.style.cssText='display:flex;position:fixed;inset:0;background:var(--bg,#0f1117);z-index:10050;overflow:auto;justify-content:center;align-items:flex-start;padding:28px 20px';
+    ov.innerHTML=`<div style="width:100%;max-width:900px;display:flex;flex-direction:column;gap:12px">
+      <div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px"><div><h2 style="font-size:24px;margin:0">${esc(nameOf(id))}</h2><div class="muted" style="margin-top:4px">${esc(clientOf(id))}${ten?' · '+ten:''} · ${esc(D.cycle.year)} Annual Service Review</div></div><button class="btn btn-ghost" id="prOneClose">Close</button></div>
+      <div class="pr-kpis" style="margin-bottom:12px">
+        ${stat('Final score',`<span style="color:${col}">${sc.total.toFixed(2)}</span>`)}
+        ${stat(dev?'Review type':'Band',`<span style="color:${col}">${dev?'Development':esc(sc.band)}</span>`)}
+        ${stat('Base contract fee',up?`<span class="muted" style="font-size:14px">${php(sc.current)} →</span> ${php(sc.newRate)}`:php(sc.current),up?`+${php(sc.newRate-sc.current)} (+${r2((sc.newRate/sc.current-1)*100)}%)`:'No change')}
+        ${stat('Takes effect',up?fmtDay(p.rate_starts_on||D.cycle.fee_effective):'—')}</div>
+      ${a&&b?`<div class="card"><h3 style="font-size:15px">Monthly Contract Fee</h3><div class="muted" style="font-size:12.5px;margin:4px 0 8px">What you can earn in a full month. Game wins, overtime and annual bonuses are not included.</div>
+        <table><thead><tr><th>Item</th><th style="text-align:right">Current</th><th style="text-align:right">New</th></tr></thead><tbody>
+        ${keys.map(k=>{const x=find(a,k),y=find(b,k),n=(y||x).sub;return `<tr><td>${k==='Total Contract Fee'?'Base contract fee (monthly rate)':esc(k)}${n?` <span class="muted" style="font-size:12px">(${esc(n)})</span>`:''}</td><td ${num}>${amt(x)}</td><td ${num}>${amt(y)}</td></tr>`;}).join('')}
+        <tr style="border-top:2px solid var(--gold)"><td><b>Monthly Contract Fee</b></td><td ${num}><b>${php(a.total)}</b></td><td ${num}><b style="color:var(--gold)">${php(b.total)}</b></td></tr></tbody></table></div>`:''}
+      <div class="card"><h3 style="font-size:15px">Review scores</h3><table style="margin-top:8px"><thead><tr><th>Criterion</th><th style="text-align:center">You</th>${peers?'<th style="text-align:center">Peers</th>':''}<th style="text-align:center">Sir Rendy</th></tr></thead><tbody>
+        ${CRIT.map(c=>`<tr><td>${esc(c.t)}</td><td ${mid}>${p.self?.ratings?.[c.k]??'—'}</td>${peers?`<td ${mid}>${c.peer?p.peer.per?.[c.k]??'—':'—'}</td>`:''}<td ${mid}>${p.admin_ratings?.[c.k]??'—'}</td></tr>`).join('')}
+        <tr><td>Reliability (attendance)</td><td ${mid} colspan="${peers?3:2}">${Number(sc.rel).toFixed(2)}</td></tr></tbody></table></div>
+      ${p.admin_summary?`<div class="card"><h3 style="font-size:15px">From Sir Rendy</h3><div style="white-space:pre-wrap;margin-top:8px">${esc(p.admin_summary)}</div></div>`:''}</div>`;
+    const was=document.body.style.overflow;document.body.style.overflow='hidden';document.body.appendChild(ov);
+    ov.querySelector('#prOneClose').onclick=()=>{ov.remove();document.body.style.overflow=was;$('prOneOpen')?.focus();};
+    ov.querySelector('#prOneClose').focus();
+  }
   function resultsHtml(){
     const left=D.participants.filter(p=>p.leaving&&!p.released_at);
-    const P=D.participants.filter(p=>!left.includes(p)).map(p=>{const sc=scoreFor(p);const R=sc.ready?roi(p.staff_id,sc.newRate):null;const R0=sc.ready?roi(p.staff_id,sc.current):null;return {p,sc,R,R0,F:feePair(p,sc)};});
+    const all=D.participants.filter(p=>!left.includes(p)).map(p=>{const sc=scoreFor(p);const R=sc.ready?roi(p.staff_id,sc.newRate):null;const R0=sc.ready?roi(p.staff_id,sc.current):null;return {p,sc,R,R0,F:feePair(p,sc)};});
+    if(fStaff&&!all.some(x=>x.p.staff_id===fStaff))fStaff='';
+    const flt=!!(fClient||fStaff), P=all.filter(x=>(!fClient||clientKey(x.p.staff_id)===fClient)&&(!fStaff||x.p.staff_id===fStaff));
     const ready=P.filter(x=>x.sc.ready);
     const tot=ready.reduce((a,x)=>a+Math.max(0,x.sc.newRate-x.sc.current),0);
     const flagged=ready.filter(x=>x.R&&x.R.margin<ROI_FLOOR).length, ovN=ready.filter(x=>x.sc.overridden).length;
@@ -10767,22 +10814,23 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     const relIds=P.filter(x=>canRelease(x.p)).map(x=>x.p.staff_id), heldN=P.filter(x=>x.p.finalized_at&&!x.p.released_at).length;
     const feeOk=ready.length&&ready.every(x=>x.F.now!=null&&x.F.next!=null), fNow=feeOk?ready.reduce((a,x)=>a+x.F.now,0):0, fNext=feeOk?ready.reduce((a,x)=>a+x.F.next,0):0;
     const toApply=P.filter(x=>x.p.finalized_at&&!x.p.applied_at&&x.sc.ready&&x.sc.newRate>x.sc.current).length;
-    return `<div class="card"><div class="hdr"><div><h3 style="font-size:15px">💰 Results &amp; contract fee review</h3><div class="muted" style="font-size:12.5px">ROI at FX ₱${D.cycle.fx}. Release sends the result to that contractor (Slack DM) and lets their approved rate start. The start then marks their Statements of Work “Out of date” so you can issue new ones.</div></div>
-      <div class="row" style="gap:8px">${backIds.length?`<button class="btn btn-ghost" id="prRetract">Take back released rates (${backIds.length})</button>`:''}<button class="btn btn-gold" id="prRelease" ${relIds.length?'':'disabled'}>Release all ready (${relIds.length})</button></div></div>
-      ${heldN?`<div class="note" style="margin-bottom:12px"><b>🔒 On hold: ${heldN} result${heldN===1?'':'s'}.</b> Staff see nothing and no new rate starts until you release, all at once or per person. If you release after the start date, the new rate starts at the next cutoff.</div>`:''}
-      <div class="pr-kpis" style="margin-bottom:10px"><div class="stat"><div class="k">Extra per month</div><div class="v">${php(tot)}</div><div class="muted" style="font-size:12px">${php(tot*12)} / year</div>${feeOk?`<div class="muted" style="font-size:12px">Monthly Contract Fees: ${php(fNow)} → ${php(fNext)}</div>`:''}</div><div class="stat"><div class="k">ROI under ${ROI_FLOOR}%</div><div class="v" style="color:${flagged?'var(--rose)':'var(--teal)'}">${flagged}</div></div><div class="stat"><div class="k">Overrides</div><div class="v" style="color:${ovN?'var(--gold)':'var(--ink)'}">${ovN}</div></div><div class="stat"><div class="k">Bands</div><div class="v" style="font-size:13px;line-height:1.5">${Object.entries(cnt).map(([k,v])=>`${esc(k)}: <b>${v}</b>`).join('<br>')||'—'}</div></div></div>
+    return `<div class="card"><div class="hdr"><div><h3 style="font-size:15px">💰 Results &amp; contract fee review</h3><div class="muted" style="font-size:12.5px">${hideRoi?'':`ROI at FX ₱${D.cycle.fx}. `}Release sends the result to that contractor (Slack DM) and lets their approved rate start. The start then marks their Statements of Work “Out of date” so you can issue new ones.</div></div>
+      <div class="row" style="gap:8px">${flt?'':`${backIds.length?`<button class="btn btn-ghost" id="prRetract">Take back released rates (${backIds.length})</button>`:''}<button class="btn btn-gold" id="prRelease" ${relIds.length?'':'disabled'}>Release all ready (${relIds.length})</button>`}</div></div>
+      ${filterBar(all)}
+      ${flt?'':`${heldN?`<div class="note" style="margin-bottom:12px"><b>🔒 On hold: ${heldN} result${heldN===1?'':'s'}.</b> Staff see nothing and no new rate starts until you release, all at once or per person. If you release after the start date, the new rate starts at the next cutoff.</div>`:''}
+      <div class="pr-kpis" style="margin-bottom:10px"><div class="stat"><div class="k">Extra per month</div><div class="v">${php(tot)}</div><div class="muted" style="font-size:12px">${php(tot*12)} / year</div>${feeOk?`<div class="muted" style="font-size:12px">Monthly Contract Fees: ${php(fNow)} → ${php(fNext)}</div>`:''}</div>${hideRoi?'':`<div class="stat"><div class="k">ROI under ${ROI_FLOOR}%</div><div class="v" style="color:${flagged?'var(--rose)':'var(--teal)'}">${flagged}</div></div>`}<div class="stat"><div class="k">Overrides</div><div class="v" style="color:${ovN?'var(--gold)':'var(--ink)'}">${ovN}</div></div><div class="stat"><div class="k">Bands</div><div class="v" style="font-size:13px;line-height:1.5">${Object.entries(cnt).map(([k,v])=>`${esc(k)}: <b>${v}</b>`).join('<br>')||'—'}</div></div></div>
       ${startSettingHtml()}
-      ${outShare>1/3&&ready.length>=6?'<div class="note">More than a third are Outstanding — ratings may be too generous. Consider recalibrating before release.</div>':''}
-      <div style="overflow-x:auto"><table><thead><tr><th>Name</th><th style="text-align:right">Score</th><th>Band</th><th style="text-align:right">Change</th><th style="text-align:right">Current rate</th><th style="text-align:right" title="Full-month potential, same as staff see on their Contractor Ledger today">Monthly Contract Fee</th><th style="text-align:right">New rate (editable)</th><th style="text-align:right" title="New rate plus their potential monthly income, as of the start date">NEW Monthly Contract Fee</th><th style="text-align:right">ROI now → after</th><th>Status</th><th></th></tr></thead><tbody>
+      ${outShare>1/3&&ready.length>=6?'<div class="note">More than a third are Outstanding — ratings may be too generous. Consider recalibrating before release.</div>':''}`}
+      <div style="overflow-x:auto"><table><thead><tr><th>Name</th><th style="text-align:right">Score</th><th>Band</th><th style="text-align:right">Change</th><th style="text-align:right">Current rate</th><th style="text-align:right" title="Full-month potential, same as staff see on their Contractor Ledger today">Monthly Contract Fee</th><th style="text-align:right">New rate (editable)</th><th style="text-align:right" title="New rate plus their potential monthly income, as of the start date">NEW Monthly Contract Fee</th>${hideRoi?'':'<th style="text-align:right">ROI now → after</th>'}<th>Status</th><th></th></tr></thead><tbody>
       ${P.sort((a,b)=>(b.sc.total||0)-(a.sc.total||0)).map(x=>`<tr><td><a href="#" class="pr-name" data-openeval="${x.p.staff_id}" title="Open this evaluation">${esc(nameOf(x.p.staff_id))}</a><div class="muted" style="font-size:11px;white-space:nowrap">${esc(clientOf(x.p.staff_id))}${(t=>t?` · <span style="color:var(--ink);opacity:.8">${t}</span>`:'')(tenureShort(x.p.staff_id))}</div></td><td class="mono" style="text-align:right">${x.sc.ready?x.sc.total.toFixed(2):'—'}</td><td>${!x.sc.ready?'<span class="muted">not scored</span>':x.p.review_type==='dev'?'<span class="pr-pill pr-dev">Development</span>':`<b style="color:${BAND_COL[x.sc.band]}">${x.sc.band}</b>`}</td>
         <td class="mono" style="text-align:right">${x.sc.ready?(x.sc.pct?'+'+x.sc.pct+'%':'—'):''}${x.sc.overridden?`<div><span class="pr-pill pr-miss" title="${esc(x.p.override_reason||'')}">override · band ${x.sc.bandPct}%</span></div>`:''}</td>
         <td class="mono" style="text-align:right">${x.sc.ready?php(x.sc.current):''}</td><td class="mono" style="text-align:right">${feeBtn(x.p.staff_id,x.F.now)}</td><td style="text-align:right;white-space:nowrap">${!x.sc.ready?'':(x.p.finalized_at&&!x.p.applied_at?`<input type="number" step="1" min="${x.sc.current}" value="${x.sc.newRate}" data-newrate="${x.p.staff_id}" data-bandrate="${x.sc.bandRate}" style="width:110px;text-align:right" title="Type an exact new monthly rate">${x.sc.manual?` <a href="#" data-clearrate="${x.p.staff_id}" title="Clear the manual rate">↺</a>`:''}`:`<span class="mono">${php(x.sc.newRate)}</span>`)}${x.sc.manual?'<div><span class="pr-pill pr-miss" title="'+esc(x.p.override_reason||'')+'">manual rate</span></div>':''}</td>
         <td class="mono" style="text-align:right"><b>${feeBtn(x.p.staff_id,x.F.next)}</b></td>
-        <td class="mono" style="text-align:right;color:${x.R&&x.R.margin<ROI_FLOOR?'var(--rose)':'inherit'}">${x.R?x.R0.margin.toFixed(1)+'% → '+x.R.margin.toFixed(1)+'%':(x.sc.ready?'<span class="muted">no SMB rate</span>':'')}</td>
+        ${hideRoi?'':`<td class="mono" style="text-align:right;color:${x.R&&x.R.margin<ROI_FLOOR?'var(--rose)':'inherit'}">${x.R?x.R0.margin.toFixed(1)+'% → '+x.R.margin.toFixed(1)+'%':(x.sc.ready?'<span class="muted">no SMB rate</span>':'')}</td>`}
         <td>${x.p.applied_at?(x.p.rate_active_at?'<span class="pill p-work"><span class="dot"></span>Started '+fmtDay(x.p.rate_starts_on)+'</span>':!x.p.released_at?'<span class="pill p-break"><span class="dot"></span>Approved, on hold</span>':x.p.rate_starts_on?'<span class="pill p-work"><span class="dot"></span>Starts '+fmtDay(x.p.rate_starts_on)+'</span>':'<span class="pill p-break"><span class="dot"></span>Applied '+fmtDay(x.p.applied_at)+'</span>'):x.p.released_at?'<span class="pill p-work"><span class="dot"></span>Released</span>':x.p.finalized_at?'<span class="pill p-break"><span class="dot"></span>Final</span>':'<span class="muted">draft</span>'}</td>
         <td style="text-align:right">${x.p.finalized_at&&!x.p.applied_at&&x.sc.ready&&x.sc.newRate>x.sc.current?`<button class="btn btn-gold" style="padding:4px 10px;white-space:nowrap" data-applyrate="${x.p.staff_id}" ${startOk()?'':'disabled title="Pick a start date first"'}>APPLY NEW RATE</button>`:x.p.applied_at&&!x.p.rate_active_at&&Number(staffById(x.p.staff_id)?.monthly_rate)===Number(x.p.current_rate)?`<button class="btn btn-ghost" style="padding:4px 10px" data-unapply="${x.p.staff_id}">Undo</button>`:''}${canRelease(x.p)?` <button class="btn btn-ghost" style="padding:4px 10px" data-release1="${x.p.staff_id}">Release</button>`:''}${canRetract(x.p)?` <button class="btn btn-ghost" style="padding:4px 10px;white-space:nowrap" data-retract1="${x.p.staff_id}">Take back</button>`:''}</td></tr>`).join('')}
       </tbody></table></div>
-      <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-ghost" id="prCsv">Export CSV</button><span class="muted" style="font-size:12px">Click any Monthly Contract Fee to see its breakdown. New rates change only when you click <b>APPLY NEW RATE</b> on a row. ${toApply} not approved yet${toApply?', so not released':''}.${left.length?' Left out: '+left.map(p=>`${esc(nameOf(p.staff_id))} (last day ${fmtDay(p.leaving)})`).join(', ')+'.':''}</span></div>
+      <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap;align-items:center">${flt?'':'<button class="btn btn-ghost" id="prCsv">Export CSV</button>'}<span class="muted" style="font-size:12px">Click any Monthly Contract Fee to see its breakdown. New rates change only when you click <b>APPLY NEW RATE</b> on a row. ${toApply} not approved yet${toApply?', so not released':''}.${left.length&&!flt?' Left out: '+left.map(p=>`${esc(nameOf(p.staff_id))} (last day ${fmtDay(p.leaving)})`).join(', ')+'.':''}</span></div>
       <div class="muted" id="prResMsg" style="font-size:12px;margin-top:6px">${esc(msg)}</div></div>`;
   }
   function acksHtml(){
@@ -10873,6 +10921,11 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
       try{await call('/api/review/admin/unapply',{staff_id:id});msg=`${nameOf(id)} is back to Final. You can edit the new rate again.`;await loadAdmin();}catch(e){alert(e.message);b.disabled=false;}});
     if($('prStart')) $('prStart').onchange=async()=>{const v=$('prStart').value;if(!v)return;$('prStart').disabled=true;
       try{await call('/api/review/admin/rate-start',{starts_on:v});msg=`New rates start ${fmtDay(v)}.`;await loadAdmin();}catch(e){alert(e.message);render();}};
+    if($('prFClient')) $('prFClient').onchange=()=>{fClient=$('prFClient').value;if(fStaff&&fClient&&clientKey(fStaff)!==fClient)fStaff='';render();};
+    if($('prFStaff')) $('prFStaff').onchange=()=>{fStaff=$('prFStaff').value;render();};
+    if($('prHideRoi')) $('prHideRoi').onchange=()=>{hideRoi=$('prHideRoi').checked;try{localStorage.setItem('prHideRoi',hideRoi?'1':'0');}catch(_){}render();};
+    if($('prFClear')) $('prFClear').onclick=()=>{fClient='';fStaff='';render();};
+    if($('prOneOpen')) $('prOneOpen').onclick=()=>oneOnOne(fStaff);
     if($('prCsv')) $('prCsv').onclick=()=>{const rows=[['Name','Client','Review type','Score','Band','Band %','Applied %','Override reason','Current rate','Monthly Contract Fee','New rate','NEW Monthly Contract Fee','ROI now %','ROI after %','Finalized','Released','Acknowledged']];
       D.participants.filter(p=>!p.leaving||p.released_at).forEach(p=>{const sc=scoreFor(p),F=feePair(p,sc),R=sc.ready?roi(p.staff_id,sc.newRate):null,R0=sc.ready?roi(p.staff_id,sc.current):null;rows.push([nameOf(p.staff_id),clientOf(p.staff_id),p.review_type,sc.ready?sc.total:'',sc.ready?sc.band:'',sc.ready?sc.bandPct:'',sc.ready?sc.pct:'',p.override_reason||'',sc.ready?sc.current:'',F.now??'',sc.ready?sc.newRate:'',F.next??'',R0?R0.margin:'',R?R.margin:'',p.finalized_at||'',p.released_at||'',p.ack_status||'']);});
       const csv=rows.map(r=>r.map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));a.download=`service-review-${D.cycle.year}.csv`;a.click();};
