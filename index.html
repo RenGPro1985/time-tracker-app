@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-31-b81">
+<meta name="smb-build" content="2026-12-31-b82">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -10488,11 +10488,32 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     return {billing,cost,margin:r2((billing-cost)/billing*100),maxPct:null};
   }
   /* Monthly Contract Fee = the same full-month potential staff see on their Contractor Ledger [Rendy, 2026-12-31] */
-  function monthlyFee(staffId,rate,day){
+  function feeCalc(staffId,rate,day){
     const s=staffById(staffId);if(!s||!feeCtx||!window.ContractFee?._compute)return null;
-    try{return window.ContractFee._compute({...s,monthly_rate:rate},clients.find(c=>c.id===s.client_id)||null,feeCtx.rules,feeCtx.extras[staffId]||null,day).total;}catch(_){return null;}
+    try{return window.ContractFee._compute({...s,monthly_rate:rate},clients.find(c=>c.id===s.client_id)||null,feeCtx.rules,feeCtx.extras[staffId]||null,day);}catch(_){return null;}
   }
-  const feePair=(p,sc)=>{const t=todayPH(),d=String(p.rate_starts_on||D.cycle.fee_effective||t);return sc.ready?{now:monthlyFee(p.staff_id,sc.current,t),next:monthlyFee(p.staff_id,sc.newRate,d>t?d:t)}:{now:null,next:null};};
+  const monthlyFee=(staffId,rate,day)=>feeCalc(staffId,rate,day)?.total??null;
+  const feeDay=p=>{const t=todayPH(),d=String(p.rate_starts_on||D.cycle.fee_effective||t);return d>t?d:t;};
+  /* Click a fee on Results: every line that adds up to it, current beside new */
+  function feeBreakdown(id){
+    const p=D.participants.find(x=>x.staff_id===id),sc=p&&scoreFor(p);if(!sc?.ready)return;
+    const a=feeCalc(id,sc.current,todayPH()),b=feeCalc(id,sc.newRate,feeDay(p));if(!a||!b)return;
+    const keys=[...new Set([...a.lines,...b.lines].map(l=>l.label))],find=(c,k)=>c.lines.find(l=>l.label===k);
+    const amt=l=>l?php(l.amount):'—',num='class="mono" style="text-align:right;white-space:nowrap"';
+    const ov=document.createElement('div');ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label','Monthly Contract Fee breakdown');
+    ov.style.cssText='display:flex;position:fixed;inset:0;background:rgba(6,8,12,.72);z-index:81;align-items:center;justify-content:center;padding:20px';
+    ov.innerHTML=`<div class="card" style="width:100%;max-width:620px;max-height:90vh;overflow:auto"><h3 style="font-size:16px">${esc(nameOf(id))}: Monthly Contract Fee</h3>
+      <table style="margin-top:10px"><thead><tr><th>Item</th><th style="text-align:right">Current (today)</th><th style="text-align:right">New (from ${fmtDay(feeDay(p))})</th></tr></thead><tbody>
+      ${keys.map(k=>{const x=find(a,k),y=find(b,k),n=(y||x).sub;return `<tr><td>${k==='Total Contract Fee'?'Base contract fee (monthly rate)':esc(k)}${n?` <span class="muted" style="font-size:12px">(${esc(n)})</span>`:''}</td><td ${num}>${amt(x)}</td><td ${num}>${amt(y)}</td></tr>`;}).join('')}
+      <tr style="border-top:2px solid var(--gold)"><td><b>Monthly Contract Fee</b></td><td ${num}><b>${php(a.total)}</b></td><td ${num}><b style="color:var(--gold)">${php(b.total)}</b></td></tr></tbody></table>
+      <div class="muted" style="font-size:12px;margin-top:10px">Full-month potential. Game wins, overtime and annual bonuses are not included.</div>
+      <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn btn-gold" data-close>Close</button></div></div>`;
+    const back=document.activeElement,close=()=>{ov.remove();document.removeEventListener('keydown',key);back?.focus?.();},key=e=>{if(e.key==='Escape')close();};
+    ov.onclick=e=>{if(e.target===ov)close();};ov.querySelector('[data-close]').onclick=close;document.addEventListener('keydown',key);
+    document.body.appendChild(ov);ov.querySelector('[data-close]').focus();
+  }
+  const feeBtn=(id,v)=>v==null?'—':`<button type="button" data-feebd="${id}" title="See what adds up to this" style="background:none;border:0;padding:4px 0;color:inherit;font:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px">${php(v)}</button>`;
+  const feePair=(p,sc)=>sc.ready?{now:monthlyFee(p.staff_id,sc.current,todayPH()),next:monthlyFee(p.staff_id,sc.newRate,feeDay(p))}:{now:null,next:null};
   /* Release rules (the server checks the same): final, not leaving, and any raise already approved */
   const isRaise=(p,sc)=>Number(sc?.ready?sc.newRate:p.new_rate)>Number(sc?.ready?sc.current:p.current_rate);
   const canRelease=p=>!!p.finalized_at&&!p.released_at&&!p.leaving&&(!!p.applied_at||!isRaise(p,scoreFor(p)));
@@ -10733,13 +10754,13 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
       <div style="overflow-x:auto"><table><thead><tr><th>Name</th><th style="text-align:right">Score</th><th>Band</th><th style="text-align:right">Change</th><th style="text-align:right">Current rate</th><th style="text-align:right" title="Full-month potential, same as staff see on their Contractor Ledger today">Monthly Contract Fee</th><th style="text-align:right">New rate (editable)</th><th style="text-align:right" title="New rate plus their potential monthly income, as of the start date">NEW Monthly Contract Fee</th><th style="text-align:right">ROI now → after</th><th>Status</th><th></th></tr></thead><tbody>
       ${P.sort((a,b)=>(b.sc.total||0)-(a.sc.total||0)).map(x=>`<tr><td><a href="#" class="pr-name" data-openeval="${x.p.staff_id}" title="Open this evaluation">${esc(nameOf(x.p.staff_id))}</a><div class="muted" style="font-size:11px;white-space:nowrap">${esc(clientOf(x.p.staff_id))}${(t=>t?` · <span style="color:var(--ink);opacity:.8">${t}</span>`:'')(tenureShort(x.p.staff_id))}</div></td><td class="mono" style="text-align:right">${x.sc.ready?x.sc.total.toFixed(2):'—'}</td><td>${!x.sc.ready?'<span class="muted">not scored</span>':x.p.review_type==='dev'?'<span class="pr-pill pr-dev">Development</span>':`<b style="color:${BAND_COL[x.sc.band]}">${x.sc.band}</b>`}</td>
         <td class="mono" style="text-align:right">${x.sc.ready?(x.sc.pct?'+'+x.sc.pct+'%':'—'):''}${x.sc.overridden?`<div><span class="pr-pill pr-miss" title="${esc(x.p.override_reason||'')}">override · band ${x.sc.bandPct}%</span></div>`:''}</td>
-        <td class="mono" style="text-align:right">${x.sc.ready?php(x.sc.current):''}</td><td class="mono" style="text-align:right">${x.F.now==null?'—':php(x.F.now)}</td><td style="text-align:right;white-space:nowrap">${!x.sc.ready?'':(x.p.finalized_at&&!x.p.applied_at?`<input type="number" step="1" min="${x.sc.current}" value="${x.sc.newRate}" data-newrate="${x.p.staff_id}" data-bandrate="${x.sc.bandRate}" style="width:110px;text-align:right" title="Type an exact new monthly rate">${x.sc.manual?` <a href="#" data-clearrate="${x.p.staff_id}" title="Clear the manual rate">↺</a>`:''}`:`<span class="mono">${php(x.sc.newRate)}</span>`)}${x.sc.manual?'<div><span class="pr-pill pr-miss" title="'+esc(x.p.override_reason||'')+'">manual rate</span></div>':''}</td>
-        <td class="mono" style="text-align:right"><b>${x.F.next==null?'—':php(x.F.next)}</b></td>
+        <td class="mono" style="text-align:right">${x.sc.ready?php(x.sc.current):''}</td><td class="mono" style="text-align:right">${feeBtn(x.p.staff_id,x.F.now)}</td><td style="text-align:right;white-space:nowrap">${!x.sc.ready?'':(x.p.finalized_at&&!x.p.applied_at?`<input type="number" step="1" min="${x.sc.current}" value="${x.sc.newRate}" data-newrate="${x.p.staff_id}" data-bandrate="${x.sc.bandRate}" style="width:110px;text-align:right" title="Type an exact new monthly rate">${x.sc.manual?` <a href="#" data-clearrate="${x.p.staff_id}" title="Clear the manual rate">↺</a>`:''}`:`<span class="mono">${php(x.sc.newRate)}</span>`)}${x.sc.manual?'<div><span class="pr-pill pr-miss" title="'+esc(x.p.override_reason||'')+'">manual rate</span></div>':''}</td>
+        <td class="mono" style="text-align:right"><b>${feeBtn(x.p.staff_id,x.F.next)}</b></td>
         <td class="mono" style="text-align:right;color:${x.R&&x.R.margin<ROI_FLOOR?'var(--rose)':'inherit'}">${x.R?x.R0.margin.toFixed(1)+'% → '+x.R.margin.toFixed(1)+'%':(x.sc.ready?'<span class="muted">no SMB rate</span>':'')}</td>
         <td>${x.p.applied_at?(x.p.rate_active_at?'<span class="pill p-work"><span class="dot"></span>Started '+fmtDay(x.p.rate_starts_on)+'</span>':!x.p.released_at?'<span class="pill p-break"><span class="dot"></span>Approved, on hold</span>':x.p.rate_starts_on?'<span class="pill p-break"><span class="dot"></span>Starts '+fmtDay(x.p.rate_starts_on)+'</span>':'<span class="pill p-break"><span class="dot"></span>Applied '+fmtDay(x.p.applied_at)+'</span>'):x.p.released_at?'<span class="pill p-work"><span class="dot"></span>Released</span>':x.p.finalized_at?'<span class="pill p-break"><span class="dot"></span>Final</span>':'<span class="muted">draft</span>'}</td>
         <td style="text-align:right">${x.p.finalized_at&&!x.p.applied_at&&x.sc.ready&&x.sc.newRate>x.sc.current?`<button class="btn btn-gold" style="padding:4px 10px;white-space:nowrap" data-applyrate="${x.p.staff_id}" ${startOk()?'':'disabled title="Pick a start date first"'}>APPLY NEW RATE</button>`:x.p.applied_at&&!x.p.rate_active_at&&Number(staffById(x.p.staff_id)?.monthly_rate)===Number(x.p.current_rate)?`<button class="btn btn-ghost" style="padding:4px 10px" data-unapply="${x.p.staff_id}">Undo</button>`:''}${canRelease(x.p)?` <button class="btn btn-ghost" style="padding:4px 10px" data-release1="${x.p.staff_id}">Release</button>`:''}</td></tr>`).join('')}
       </tbody></table></div>
-      <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-ghost" id="prCsv">Export CSV</button><span class="muted" style="font-size:12px">New rates change only when you click <b>APPLY NEW RATE</b> on a row. ${toApply} not approved yet${toApply?', so not released':''}.${left.length?' Left out: '+left.map(p=>`${esc(nameOf(p.staff_id))} (last day ${fmtDay(p.leaving)})`).join(', ')+'.':''}</span></div>
+      <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-ghost" id="prCsv">Export CSV</button><span class="muted" style="font-size:12px">Click any Monthly Contract Fee to see its breakdown. New rates change only when you click <b>APPLY NEW RATE</b> on a row. ${toApply} not approved yet${toApply?', so not released':''}.${left.length?' Left out: '+left.map(p=>`${esc(nameOf(p.staff_id))} (last day ${fmtDay(p.leaving)})`).join(', ')+'.':''}</span></div>
       <div class="muted" id="prResMsg" style="font-size:12px;margin-top:6px">${esc(msg)}</div></div>`;
   }
   function acksHtml(){
@@ -10804,6 +10825,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
       if(!confirm(`Release ${who}? ${ids.length===1?'They get':'Each contractor gets'} a Slack DM and can see the result in the portal, and an approved new rate can start. This can't be undone.`))return;
       try{const r=await call('/api/review/admin/release',{staff_ids:ids});msg=`Released ${r.released}.`;if(typeof reloadStaff==='function')await reloadStaff();await loadAdmin();}catch(e){alert(e.message);}};
     if($('prRelease')) $('prRelease').onclick=()=>release(D.participants.filter(canRelease).map(p=>p.staff_id));
+    host.querySelectorAll('[data-feebd]').forEach(b=>b.onclick=()=>feeBreakdown(b.dataset.feebd));
     host.querySelectorAll('[data-release1]').forEach(b=>b.onclick=()=>release([b.dataset.release1]));
     host.querySelectorAll('[data-newrate]').forEach(inp=>inp.onchange=async()=>{
       const id=inp.dataset.newrate, v=Number(inp.value), band=Number(inp.dataset.bandrate);
