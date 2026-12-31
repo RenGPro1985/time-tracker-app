@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2026-12-31-b80">
+<meta name="smb-build" content="2026-12-31-b81">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -10553,6 +10553,21 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
       <div class="muted" style="font-size:11.5px;margin-top:6px">Keep it about the work. Comments are shown to the person word-for-word but without your name.</div>
       <div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost" id="prPeerSave">Save draft</button><button class="btn btn-gold" id="prPeerSubmit">Submit &amp; next teammate</button><button class="btn btn-ghost" id="prPeerDecline">I haven't worked with them enough</button><span class="muted" id="prPeerMsg" style="font-size:12px"></span></div></div>`;
   }
+  /* Full Monthly Contract Fee old → new, both at the start date's Completion Bonus, so the gap is the raise only [Rendy, 2026-12-31] */
+  function feeLine(r,c){
+    const f=ST.fee;if(!f)return '';
+    const up=f.next>f.now+0.004;
+    return `<div class="note" style="margin-bottom:12px"><div class="muted" style="font-size:12px">Monthly Contract Fee</div>
+      <div class="mono" style="font-size:18px;font-weight:700">${up?`<span class="muted" style="font-size:14px;font-weight:400">${php(f.now)} →</span> ${php(f.next)}`:`${php(f.next)} <span class="muted" style="font-size:13px;font-weight:400">(no change)</span>`}</div>
+      <div style="font-size:12.5px;margin-top:4px">What you can earn in a full month: your base contract fee plus allowances, Extended-Hours Fee Differential and Completion Bonus. This matches your Contractor Ledger${up?' once the new fee starts':''}.${Number(c.year)===2026?' The Completion Bonus is ₱500 a month from January 2027 (it was ₱1,000). That change is separate from this review, and both amounts here already use ₱500.':''}</div></div>`;
+  }
+  async function loadMyFee(){
+    const r=ST?.result,CF=window.ContractFee;if(!r||!(Number(r.new_rate)>0)||!(Number(r.current_rate)>0)||!CF?._compute)return;
+    try{const [rules,ex,cl]=await Promise.all([CF._fetchRules(),CF._fetchExtras(me.id),me.client_id?sb.from('clients').select('*').eq('id',me.client_id).maybeSingle():{data:null}]);
+      if(cl.error)return;
+      const d=String(r.rate_starts_on||ST.cycle.fee_effective||''),t=todayPH(),day=d>t?d:t,at=v=>CF._compute({...me,monthly_rate:Number(v)},cl.data,rules,ex.rows[0]||null,day).total;
+      ST.fee={now:at(r.current_rate),next:at(r.new_rate)};}catch(_){}
+  }
   function resultView(r,c){
     const col=BAND_COL[r.band]||'var(--ink)';
     const ack=r.ack_status==='acknowledged'?`<div class="note">✅ You acknowledged this review on ${fmtDay(r.ack_at)}.</div>`
@@ -10560,7 +10575,8 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
       :`<label style="margin-top:12px">Optional note, or your reason if you ask for reconsideration</label><textarea rows="2" style="width:100%" id="prAckNote"></textarea>
         <div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><button class="btn btn-gold" id="prAck">I acknowledge my review</button><button class="btn btn-ghost" id="prRecon">Ask for reconsideration</button><span class="muted" style="font-size:12px">Please respond by ${fmtDay(c.ack_due)}.</span></div>`;
     return `<div class="card"><div class="hdr"><h3 style="font-size:15px">Your result</h3></div>
-      <div class="pr-kpis" style="margin:8px 0 12px"><div class="stat"><div class="k">Final score</div><div class="v" style="color:${col}">${Number(r.final_score).toFixed(2)}</div></div><div class="stat"><div class="k">Band</div><div class="v" style="color:${col};font-size:20px">${esc(r.band)}</div></div><div class="stat"><div class="k">New monthly contract fee</div><div class="v" style="font-size:18px">${Number(r.new_rate)>Number(r.current_rate)?`<span class="muted" style="font-size:14px">${php(r.current_rate)} →</span> ${php(r.new_rate)}`:'No change'}</div>${Number(r.new_rate)>Number(r.current_rate)&&Number(r.current_rate)>0?`<div style="font-size:12px;color:var(--teal)">+${r2((Number(r.new_rate)/Number(r.current_rate)-1)*100)}%, starts ${fmtDay(r.rate_starts_on||c.fee_effective)}</div>`:''}</div><div class="stat"><div class="k">Takes effect</div><div class="v" style="font-size:16px">${fmtDay(r.rate_starts_on||c.fee_effective)}</div></div></div>
+      <div class="pr-kpis" style="margin:8px 0 12px"><div class="stat"><div class="k">Final score</div><div class="v" style="color:${col}">${Number(r.final_score).toFixed(2)}</div></div><div class="stat"><div class="k">Band</div><div class="v" style="color:${col};font-size:20px">${esc(r.band)}</div></div><div class="stat"><div class="k">Base contract fee</div><div class="v" style="font-size:18px">${Number(r.new_rate)>Number(r.current_rate)?`<span class="muted" style="font-size:14px">${php(r.current_rate)} →</span> ${php(r.new_rate)}`:'No change'}</div>${Number(r.new_rate)>Number(r.current_rate)&&Number(r.current_rate)>0?`<div style="font-size:12px;color:var(--teal)">+${r2((Number(r.new_rate)/Number(r.current_rate)-1)*100)}%, starts ${fmtDay(r.rate_starts_on||c.fee_effective)}</div>`:''}</div><div class="stat"><div class="k">Takes effect</div><div class="v" style="font-size:16px">${fmtDay(r.rate_starts_on||c.fee_effective)}</div></div></div>
+      ${feeLine(r,c)}
       <table><thead><tr><th>Criterion</th><th style="text-align:center">You</th><th style="text-align:center">Peers</th><th style="text-align:center">Sir Rendy</th></tr></thead><tbody>
       ${CRIT.map(x=>`<tr><td>${esc(x.t)}</td><td class="mono" style="text-align:center">${r.self?.[x.k]??'—'}</td><td class="mono" style="text-align:center">${x.peer&&r.peer?.count>=3&&r.peer.per?.[x.k]!=null?r.peer.per[x.k]:'—'}</td><td class="mono" style="text-align:center">${r.admin_ratings?.[x.k]??'—'}</td></tr>`).join('')}</tbody></table>
       ${r.peer?.count>=3?`<div class="bb-sec" style="margin:12px 0 6px">What your teammates said (anonymous)</div><div class="note" style="font-size:13px">${[...(r.peer.strengths||[]).map(t=>'👍 '+esc(t)),...(r.peer.improve||[]).map(t=>'🌱 '+esc(t))].join('<br>')||'<span class="muted">No written comments.</span>'}</div>`:'<div class="muted" style="font-size:12px;margin-top:8px">Fewer than 3 teammates gave feedback, so peer results are not shown (to keep them anonymous) and that part of the score moved to Sir Rendy’s review.</div>'}
@@ -10580,7 +10596,7 @@ ${fld('Relationship-Milestone Bonus (annual)','milestone_amount','','')}
     if($('prAck')) $('prAck').onclick=async()=>{try{await call('/api/review/ack',{action:'acknowledged',note:$('prAckNote')?.value||''});msg='Thank you — acknowledged.';await loadStaff();}catch(e){alert(e.message);}};
     if($('prRecon')) $('prRecon').onclick=async()=>{const n=$('prAckNote').value.trim();if(!n)return alert('Please write your reason in the box first.');try{await call('/api/review/ack',{action:'reconsideration',note:n});msg='Sent to Sir Rendy.';await loadStaff();}catch(e){alert(e.message);}};
   }
-  async function loadStaff(){try{ST=await call('/api/review/me');}catch(e){ST={cycle:null,peers:[],err:e.message};}render();}
+  async function loadStaff(){try{ST=await call('/api/review/me');await loadMyFee();}catch(e){ST={cycle:null,peers:[],err:e.message};}render();}
 
   /* ======================= ADMIN ======================= */
   const TABS=[['overview','🧭 Overview'],['peers','🤝 Participants & peers'],['progress','📈 Progress'],['score','🧑‍⚖️ Admin scoring'],['results','💰 Results & fee review'],['acks','✅ Acknowledgments']];
