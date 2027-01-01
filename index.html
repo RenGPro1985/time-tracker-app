@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2027-01-01-b91">
+<meta name="smb-build" content="2027-01-01-b92">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -5285,7 +5285,11 @@ function llcPaysPto(client,start){
 }
 /* PTO missed on an earlier invoice, billed on a later one with a note [Rendy, 2027-01-01]. Client Invoice only:
    the SMB Client Timesheet already counted it in its own cutoff, so it must not be added there again. */
-const PTO_CATCHUP=[{client:'smbsc',onInvoiceStart:'2026-12-23',staff:'Issa Pinto',date:'2026-11-26',rate:5,missedInvoice:32}];
+const PTO_CATCHUP=[{client:'smbsc',onInvoiceStart:'2026-12-23',staff:'Issa Pinto',date:'2026-11-26',rate:5,missedInvoice:32},
+  {client:'gsquared',onInvoiceStart:'2026-12-23',staff:'Junalyn Tagulao',date:'2026-10-30',rate:5,missedInvoice:150},
+  {client:'gsquared',onInvoiceStart:'2026-12-23',staff:'Jenifer Pabalan',date:'2026-11-11',rate:4.75,missedInvoice:151},
+  {client:'gsquared',onInvoiceStart:'2026-12-23',staff:'Jan Benedict Tan',date:'2026-11-27',rate:4.25,missedInvoice:152},
+  {client:'gsquared',onInvoiceStart:'2026-12-23',staff:'Dianica Dacayo',date:'2026-11-27',rate:5.25,missedInvoice:152}];
 function ptoCatchupFor(client,start,people){
   const k=String((client&&client.name)||'').toLowerCase().replace(/[^a-z0-9]/g,'');
   return PTO_CATCHUP.filter(c=>k.startsWith(c.client)&&c.onInvoiceStart===start&&people.some(s=>s.full_name===c.staff)).map(c=>Object.assign({amount:phR2(c.rate*8)},c));
@@ -7527,7 +7531,9 @@ async function runClientInvoice(){
     const plManual = !plAutoOn || plTyped>0;
     const paidLeaves = plManual ? plTyped : plAuto;
     const ptoCatch = ptoCatchupFor(client,start,people), ptoCatchTotal = phR2(ptoCatch.reduce((a,c)=>a+c.amount,0));
-    const ptoCatchNote = ptoCatch.map(c=>`Note: ${c.staff}'s PTO on ${phShortDate(c.date)} was missed on Invoice #${c.missedInvoice} and is billed on this invoice.`).join(' ');
+    const ptoCatchNote = !ptoCatch.length ? '' : ptoCatch.length===1
+      ? `Note: ${ptoCatch[0].staff}'s PTO on ${phShortDate(ptoCatch[0].date)} was missed on Invoice #${ptoCatch[0].missedInvoice} and is billed on this invoice.`
+      : `Note: These PTOs were missed on earlier invoices and are billed on this invoice: ${ptoCatch.map(c=>`${c.staff}, ${phShortDate(c.date)} (Invoice #${c.missedInvoice})`).join('; ')}.`;
 
     let payHtml='';
     if(phAuto){
@@ -7618,7 +7624,8 @@ async function runClientInvoice(){
       if(ptoBilled){ if(civGridPtoDays) lines.push({label:`Paid Leaves - ${civGridPtoDays} PTO day${civGridPtoDays===1?'':'s'} (billed in hours above)`,amount:null}); }
       else if(plAutoOn){ if(paidLeaves||civGridPtoDays) lines.push({label:`Paid Leaves - ${civGridPtoDays} PTO day${civGridPtoDays===1?'':'s'} (paid by SMB LLC, not in billable hours)`,amount:paidLeaves}); }
       else if(paidLeaves) lines.push({label:'Paid Leaves',amount:paidLeaves});
-      ptoCatch.forEach(c=>lines.push({label:`Paid Leaves catch-up - ${c.staff}, PTO ${phShortDate(c.date)} (missed on Invoice #${c.missedInvoice})`,amount:c.amount}));
+      if(ptoCatch.length>1) lines.push({label:`Paid Leaves catch-up - ${ptoCatch.length} PTO days missed on earlier invoices (see note below)`,amount:ptoCatchTotal}); /* one line keeps the PDF on one page */
+      else ptoCatch.forEach(c=>lines.push({label:`Paid Leaves catch-up - ${c.staff}, PTO ${phShortDate(c.date)} (missed on Invoice #${c.missedInvoice})`,amount:c.amount}));
       civPdfModel={clientName:client?client.name:'', invNum, start, end,
         taskRows:taskRowsOut.map(r=>({description:r.description,rate:r.rate,hours:r.hours,staff:r.staff,total:r.total})),
         lines, total, note:ptoCatchNote, grid:civGridPdf};
@@ -7663,10 +7670,11 @@ function civPdfBuild(J,m,gridFont){
   const meta=[['Invoice #',String(m.invNum)],['Invoice date',civPdfDate(m.end)],['Due date',civPdfDate(civPdfDue(m.end),true)],['Pay period',A(`${civPdfDate(m.start)} - ${civPdfDate(m.end)}`)]];
   meta.forEach(([k,v],i)=>{ const y=44+i*14; doc.setFont('helvetica','normal'); doc.text(v,R,y,{align:'right'}); const vw=doc.getTextWidth(v); doc.setFont('helvetica','bold'); doc.text(k,R-vw-5,y,{align:'right'}); });
   const body=m.taskRows.map((r,i)=>[i===0?A(r.description):'',civPdfMoney(r.rate),r.hours.toFixed(2),String(r.staff),civPdfMoney(r.total)]);
+  const tp=body.length+m.lines.length>10?2:3.5; /* long invoices: tighter rows so the daily grid stays readable */
   m.lines.forEach(l=>body.push([A(l.label),'','','',l.amount===null?'-':civPdfMoney(l.amount)]));
   doc.autoTable({startY:112,margin:{left:L,right:36},head:[['Task','Rate','Hours','Staff','Total']],body,
     foot:[[{content:'TOTAL DUE',colSpan:4},civPdfMoney(m.total)]],theme:'plain',
-    styles:{font:'helvetica',fontSize:9,cellPadding:{top:3.5,bottom:3.5,left:6,right:6},textColor:[17,17,17],lineColor:[221,221,221],lineWidth:{bottom:0.5}},
+    styles:{font:'helvetica',fontSize:9,cellPadding:{top:tp,bottom:tp,left:6,right:6},textColor:[17,17,17],lineColor:[221,221,221],lineWidth:{bottom:0.5}},
     headStyles:{fillColor:[17,17,17],textColor:[255,255,255],fontStyle:'bold',lineWidth:0},
     footStyles:{fontStyle:'bold',fontSize:11,lineColor:[17,17,17],lineWidth:{top:1.5}},
     columnStyles:{1:{cellWidth:80},2:{cellWidth:80},3:{cellWidth:70},4:{cellWidth:100,halign:'right'}},
@@ -7685,7 +7693,7 @@ function civPdfBuild(J,m,gridFont){
   let ly=doc.lastAutoTable.finalY+11;
   doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(85,85,85);
   doc.text('PTO / PCH = paid leave  \u00b7  PA / OUT = unpaid absence  \u00b7  - = no shift',L,ly);
-  if(m.note){ ly+=12; doc.setTextColor(17,17,17); doc.setFontSize(8.5); doc.text(A(m.note),L,ly); doc.setFontSize(7.5); }
+  if(m.note){ ly+=12; doc.setTextColor(17,17,17); doc.setFontSize(8.5); const nl=doc.splitTextToSize(A(m.note),R-L); doc.text(nl,L,ly); ly+=(nl.length-1)*10; doc.setFontSize(7.5); }
   doc.setTextColor(136,136,136);
   doc.text(A(`SMB Virtual Staffing PH \u00b7 ${m.clientName} Invoice #${m.invNum}`),L,H-18);
   doc.text('Page 1 of 1',R,H-18,{align:'right'});
