@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2027-01-01-b89">
+<meta name="smb-build" content="2027-01-01-b90">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -5274,6 +5274,15 @@ function clientBillsPtoHours(client){
   const k=String((client&&client.name)||'').toLowerCase().replace(/[^a-z0-9]/g,'');
   return k.startsWith('beltline')||k.startsWith('bugbuster')||k.startsWith('h2h');
 }
+/* G Squared Funding + SMB SC PTO [Rendy, 2027-01-01]: paid by SMB LLC, never in the client's billable hours.
+   The Client Invoice "Paid Leaves" line fills itself: PTO days x 8 hrs x the staff's USD rate, same math as
+   the SMB Client Timesheet. Starts with the Dec 23, 2026 invoice; earlier ones keep what was typed.
+   A typed amount above 0 still wins. */
+const LLC_PTO_AUTO_FROM='2026-12-23';
+function llcPaysPto(client,start){
+  const k=String((client&&client.name)||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  return (k.startsWith('gsquared')||k.startsWith('smbsc'))&&start>=LLC_PTO_AUTO_FROM;
+}
 function leaveBilledHours(t,client){
   if(t==='pch')return 8;
   if(t==='pto'&&clientBillsPtoHours(client))return 8;
@@ -7505,7 +7514,11 @@ async function runClientInvoice(){
       holidayTotal = settings.holiday_pay_on && holidayCount ? holidayCount*holidayRate : 0;
     }
     const ptoBilled = clientBillsPtoHours(client); /* Beltline / BugBusters / H2H: PTO billed as hours above */
-    const paidLeaves = ptoBilled ? 0 : (civInvoiceRow ? Number(civInvoiceRow.paid_leaves_amount||0) : 0);
+    const plTyped = ptoBilled ? 0 : (civInvoiceRow ? Number(civInvoiceRow.paid_leaves_amount||0) : 0);
+    const plAutoOn = !ptoBilled && llcPaysPto(client,start); /* GSF + SMB SC PTO, paid by SMB LLC [Rendy, 2027-01-01] */
+    const plAuto = plAutoOn ? phR2(civGridPtoRows.reduce((a,r)=>a+r.amount,0)) : 0;
+    const plManual = !plAutoOn || plTyped>0;
+    const paidLeaves = plManual ? plTyped : plAuto;
 
     let payHtml='';
     if(phAuto){
@@ -7543,6 +7556,10 @@ async function runClientInvoice(){
     }
     payHtml += ptoBilled
       ? `<tr><td>Paid Leaves — ${civGridPtoDays} PTO day${civGridPtoDays===1?'':'s'} this cutoff <span class="muted" style="font-size:11px">(billed in hours above)</span></td><td class="mono" style="text-align:right">—</td></tr>`
+      : plAutoOn
+      ? `<tr><td><b>Paid Leaves (PTO)</b> \u00b7 ${civGridPtoDays} day${civGridPtoDays===1?'':'s'} <span class="muted" style="font-size:11px">paid by SMB LLC, not in billable hours</span></td><td class="mono" style="text-align:right">${civMoney(paidLeaves)}</td></tr>`
+        + civGridPtoRows.map(r=>`<tr><td style="padding-left:24px;color:var(--muted)">${escapeHtml(r.name)} \u00b7 ${r.dates.map(phShortDate).join('; ')} \u00b7 ${r.dates.length} day${r.dates.length===1?'':'s'} \u00d7 8 hrs \u00d7 ${civMoney(r.rate)}</td><td class="mono" style="text-align:right">${plManual?'<span class="muted">\u2014</span>':civMoney(r.amount)}</td></tr>`).join('')
+        + `<tr><td style="padding-left:24px;color:var(--muted)">Paid Leaves override: <input type="number" min="0" step="0.01" id="civPaidLeaves" style="width:90px" value="${plManual?plTyped.toFixed(2):''}" placeholder="${plAuto.toFixed(2)}"> <span style="font-size:11px">blank = auto from approved PTOs</span></td><td></td></tr>`
       : `<tr><td>Paid Leaves <input type="number" min="0" step="0.01" id="civPaidLeaves" style="width:90px" value="${paidLeaves.toFixed(2)}"></td><td class="mono" style="text-align:right">${civMoney(paidLeaves)}</td></tr>`;
     $('civPayTable').innerHTML = payHtml;
 
@@ -7588,6 +7605,7 @@ async function runClientInvoice(){
         }
       }
       if(ptoBilled){ if(civGridPtoDays) lines.push({label:`Paid Leaves - ${civGridPtoDays} PTO day${civGridPtoDays===1?'':'s'} (billed in hours above)`,amount:null}); }
+      else if(plAutoOn){ if(paidLeaves||civGridPtoDays) lines.push({label:`Paid Leaves - ${civGridPtoDays} PTO day${civGridPtoDays===1?'':'s'} (paid by SMB LLC, not in billable hours)`,amount:paidLeaves}); }
       else if(paidLeaves) lines.push({label:'Paid Leaves',amount:paidLeaves});
       civPdfModel={clientName:client?client.name:'', invNum, start, end,
         taskRows:taskRowsOut.map(r=>({description:r.description,rate:r.rate,hours:r.hours,staff:r.staff,total:r.total})),
@@ -7675,6 +7693,7 @@ async function downloadClientInvoicePdf(){
 
 const CIV_HIRE_DATE_DISPLAY={gretchenmiranda:'2026-01-02'}; /* invoice-display-only hire dates */
 let civGridPtoDays=0; /* PTO days shown in the last-rendered invoice grid */
+let civGridPtoRows=[]; /* [{name,rate,dates,amount}] per staff with PTO in the last-rendered invoice grid */
 let civGridHolidayCounts={}; /* billable PH holiday date -> staff who reported (last-rendered grid) */
 async function renderInvoiceDailyGrid(clientId,start,end,people){
   const head=$('civGridHead'), body=$('civGridBody');
@@ -7687,7 +7706,7 @@ async function renderInvoiceDailyGrid(clientId,start,end,people){
     return o?Object.assign({},s,{hire_date:o}):s;
   }));
   const gridHrsByStaff={};
-  civGridPtoDays=0; civGridPresentDays={}; civGridHolidayCounts={};
+  civGridPtoDays=0; civGridPtoRows=[]; civGridPresentDays={}; civGridHolidayCounts={};
   const [ents,shifts] = await Promise.all([fetchEntriesRange(start,end,people.map(s=>s.id)),fetchShiftsRange(start,end,people.map(s=>s.id))]);
   const sdm = buildShiftDateMap(shifts), ssm = buildShiftSpanMap(shifts);
   const adj = await fetchAdjustments(start,end,people.map(s=>s.id));
@@ -7708,13 +7727,13 @@ async function renderInvoiceDailyGrid(clientId,start,end,people){
   people.forEach(s=>{
     const mine = ents.filter(e=>e.staff_id===s.id);
     const byDay={}; mine.forEach(e=>{const d=shiftDateOf(e,sdm);(byDay[d]=byDay[d]||[]).push(e);});
-    let totalHrs=0, leaveCount=0, ptoCount=0, presentCount=0; const pdfCells=[];
+    let totalHrs=0, leaveCount=0, ptoCount=0, presentCount=0; const pdfCells=[], ptoDates=[];
     const cells = days.map(d=>{
       const key=s.id+'|'+d, leaveType=leaveMap[key];
       if(leaveType){
         const lh=leaveBilledHours(leaveType,client);
         totalHrs+=lh; leaveCount++;
-        if(leaveType==='pto') ptoCount++;
+        if(leaveType==='pto'){ ptoCount++; ptoDates.push(d); }
         pdfCells.push({t:leaveTag(leaveType),leave:true});
         return `<td class="num"><span class="pill ${(leaveType==='planned_absence'||leaveType==='sick_leave')?'p-bad':'p-off'}" style="font-size:9.5px;padding:2px 6px"${lh?` title="+${lh} hrs billed"`:''}>${leaveTag(leaveType)}</span></td>`;
       }
@@ -7730,7 +7749,7 @@ async function renderInvoiceDailyGrid(clientId,start,end,people){
     }).join('');
     totalHrs=Math.round(totalHrs*100)/100;
     if(civIsTermed(s) && totalHrs===0 && leaveCount===0) return; /* termed + no hours: drop from invoice */
-    gridHrsByStaff[s.id]=totalHrs; civGridPtoDays+=ptoCount; civGridPresentDays[s.id]=presentCount;
+    gridHrsByStaff[s.id]=totalHrs; civGridPtoDays+=ptoCount; if(ptoCount){ const rate=Number(s.usd_hourly_rate||0); civGridPtoRows.push({name:s.full_name||'',rate,dates:ptoDates,amount:phR2(phR2(rate*8)*ptoCount)}); } civGridPresentDays[s.id]=presentCount;
     civGridPdf.rows.push({name:s.full_name||'',hire:s.hire_date?mmddyy(s.hire_date):'-',tenure:s.hire_date?tenureStr(s.hire_date):'-',total:totalHrs.toFixed(2),cells:pdfCells});
     rowsHtml += `<tr><td class="sticky-col"><b>${escapeHtml(s.full_name)}</b></td><td class="mono">${mmddyy(s.hire_date)}</td><td class="mono">${mmddyy(s.termination_date)}</td><td class="mono">${escapeHtml(tenureStr(s.hire_date))}</td><td class="mono">${totalHrs.toFixed(2)}</td>${cells}</tr>`;
   });
