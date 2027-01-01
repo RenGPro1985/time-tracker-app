@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2027-01-01-b90">
+<meta name="smb-build" content="2027-01-01-b91">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -5283,6 +5283,13 @@ function llcPaysPto(client,start){
   const k=String((client&&client.name)||'').toLowerCase().replace(/[^a-z0-9]/g,'');
   return (k.startsWith('gsquared')||k.startsWith('smbsc'))&&start>=LLC_PTO_AUTO_FROM;
 }
+/* PTO missed on an earlier invoice, billed on a later one with a note [Rendy, 2027-01-01]. Client Invoice only:
+   the SMB Client Timesheet already counted it in its own cutoff, so it must not be added there again. */
+const PTO_CATCHUP=[{client:'smbsc',onInvoiceStart:'2026-12-23',staff:'Issa Pinto',date:'2026-11-26',rate:5,missedInvoice:32}];
+function ptoCatchupFor(client,start,people){
+  const k=String((client&&client.name)||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  return PTO_CATCHUP.filter(c=>k.startsWith(c.client)&&c.onInvoiceStart===start&&people.some(s=>s.full_name===c.staff)).map(c=>Object.assign({amount:phR2(c.rate*8)},c));
+}
 function leaveBilledHours(t,client){
   if(t==='pch')return 8;
   if(t==='pto'&&clientBillsPtoHours(client))return 8;
@@ -7519,6 +7526,8 @@ async function runClientInvoice(){
     const plAuto = plAutoOn ? phR2(civGridPtoRows.reduce((a,r)=>a+r.amount,0)) : 0;
     const plManual = !plAutoOn || plTyped>0;
     const paidLeaves = plManual ? plTyped : plAuto;
+    const ptoCatch = ptoCatchupFor(client,start,people), ptoCatchTotal = phR2(ptoCatch.reduce((a,c)=>a+c.amount,0));
+    const ptoCatchNote = ptoCatch.map(c=>`Note: ${c.staff}'s PTO on ${phShortDate(c.date)} was missed on Invoice #${c.missedInvoice} and is billed on this invoice.`).join(' ');
 
     let payHtml='';
     if(phAuto){
@@ -7561,9 +7570,11 @@ async function runClientInvoice(){
         + civGridPtoRows.map(r=>`<tr><td style="padding-left:24px;color:var(--muted)">${escapeHtml(r.name)} \u00b7 ${r.dates.map(phShortDate).join('; ')} \u00b7 ${r.dates.length} day${r.dates.length===1?'':'s'} \u00d7 8 hrs \u00d7 ${civMoney(r.rate)}</td><td class="mono" style="text-align:right">${plManual?'<span class="muted">\u2014</span>':civMoney(r.amount)}</td></tr>`).join('')
         + `<tr><td style="padding-left:24px;color:var(--muted)">Paid Leaves override: <input type="number" min="0" step="0.01" id="civPaidLeaves" style="width:90px" value="${plManual?plTyped.toFixed(2):''}" placeholder="${plAuto.toFixed(2)}"> <span style="font-size:11px">blank = auto from approved PTOs</span></td><td></td></tr>`
       : `<tr><td>Paid Leaves <input type="number" min="0" step="0.01" id="civPaidLeaves" style="width:90px" value="${paidLeaves.toFixed(2)}"></td><td class="mono" style="text-align:right">${civMoney(paidLeaves)}</td></tr>`;
+    ptoCatch.forEach(c=>{ payHtml += `<tr><td><b>Paid Leaves catch-up</b> \u00b7 ${escapeHtml(c.staff)} \u00b7 PTO ${phShortDate(c.date)} \u00b7 1 day \u00d7 8 hrs \u00d7 ${civMoney(c.rate)}</td><td class="mono" style="text-align:right">${civMoney(c.amount)}</td></tr>`; });
+    if(ptoCatchNote) payHtml += `<tr><td colspan="2" style="padding-left:24px;color:var(--gold);font-size:12px">${escapeHtml(ptoCatchNote)}</td></tr>`;
     $('civPayTable').innerHTML = payHtml;
 
-    const total = taskTotal + internetTotal + allowanceVal + thirteenthVal + holidayTotal + paidLeaves;
+    const total = taskTotal + internetTotal + allowanceVal + thirteenthVal + holidayTotal + paidLeaves + ptoCatchTotal;
     $('civTotal').textContent = civMoney(total);
     $('civTitle').textContent = `${client?client.name:'\u2014'} \u2014 Invoice #${invNum}`;
     $('civSub').textContent = `Pay period: ${fmtNice(start)} \u2013 ${fmtNice(end)}`;
@@ -7607,9 +7618,10 @@ async function runClientInvoice(){
       if(ptoBilled){ if(civGridPtoDays) lines.push({label:`Paid Leaves - ${civGridPtoDays} PTO day${civGridPtoDays===1?'':'s'} (billed in hours above)`,amount:null}); }
       else if(plAutoOn){ if(paidLeaves||civGridPtoDays) lines.push({label:`Paid Leaves - ${civGridPtoDays} PTO day${civGridPtoDays===1?'':'s'} (paid by SMB LLC, not in billable hours)`,amount:paidLeaves}); }
       else if(paidLeaves) lines.push({label:'Paid Leaves',amount:paidLeaves});
+      ptoCatch.forEach(c=>lines.push({label:`Paid Leaves catch-up - ${c.staff}, PTO ${phShortDate(c.date)} (missed on Invoice #${c.missedInvoice})`,amount:c.amount}));
       civPdfModel={clientName:client?client.name:'', invNum, start, end,
         taskRows:taskRowsOut.map(r=>({description:r.description,rate:r.rate,hours:r.hours,staff:r.staff,total:r.total})),
-        lines, total, grid:civGridPdf};
+        lines, total, note:ptoCatchNote, grid:civGridPdf};
       if($('civPdfBtn')){ $('civPdfBtn').disabled=false; $('civPdfBtn').title=''; } }
 
     $('civGridCard').classList.remove('hide');
@@ -7670,9 +7682,10 @@ function civPdfBuild(J,m,gridFont){
     headStyles:{fillColor:[17,17,17],textColor:[255,255,255],fontStyle:'bold'},
     columnStyles:{0:{halign:'left',fontStyle:'bold'},1:{halign:'left'},2:{halign:'left'},3:{halign:'right',fontStyle:'bold'}},
     didParseCell:d=>{ if(d.section==='body'&&d.column.index>=4){ const r=g.rows[d.row.index]; const c=r&&r.cells[d.column.index-4]; if(c&&c.leave){ d.cell.styles.fillColor=[229,231,235]; d.cell.styles.fontStyle='bold'; } } }});
-  const ly=doc.lastAutoTable.finalY+11;
+  let ly=doc.lastAutoTable.finalY+11;
   doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(85,85,85);
   doc.text('PTO / PCH = paid leave  \u00b7  PA / OUT = unpaid absence  \u00b7  - = no shift',L,ly);
+  if(m.note){ ly+=12; doc.setTextColor(17,17,17); doc.setFontSize(8.5); doc.text(A(m.note),L,ly); doc.setFontSize(7.5); }
   doc.setTextColor(136,136,136);
   doc.text(A(`SMB Virtual Staffing PH \u00b7 ${m.clientName} Invoice #${m.invNum}`),L,H-18);
   doc.text('Page 1 of 1',R,H-18,{align:'right'});
