@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta name="smb-build" content="2027-01-01-b92">
+<meta name="smb-build" content="2027-01-01-b93">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>SMB VS Portal</title>
@@ -7662,7 +7662,9 @@ function civPdfBuild(J,m,gridFont){
   const W=doc.internal.pageSize.getWidth(), H=doc.internal.pageSize.getHeight(), L=36, R=W-36;
   const A=civPdfAscii, title=A(`${m.clientName} Invoice`);
   doc.setTextColor(17,17,17);
-  doc.setFont('helvetica','bold'); doc.setFontSize(22); doc.text(title,L,52);
+  doc.setFont('helvetica','bold'); let ts=22; doc.setFontSize(ts);
+  while(ts>12&&doc.getTextWidth(title)>300-L-16){ ts-=0.5; doc.setFontSize(ts); } /* long client names: stay clear of Bill to (x=300) */
+  doc.text(title,L,52);
   doc.setFontSize(9.5); doc.text(CIV_PDF_FROM[0],L,70);
   doc.setFont('helvetica','normal'); doc.text(CIV_PDF_FROM[1],L,83); doc.text(CIV_PDF_FROM[2],L,96);
   const bx=300; doc.text('Bill to:',bx,44); doc.setFont('helvetica','bold'); doc.text(CIV_PDF_BILLTO[0],bx,57);
@@ -7693,7 +7695,7 @@ function civPdfBuild(J,m,gridFont){
   let ly=doc.lastAutoTable.finalY+11;
   doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(85,85,85);
   doc.text('PTO / PCH = paid leave  \u00b7  PA / OUT = unpaid absence  \u00b7  - = no shift',L,ly);
-  if(m.note){ ly+=12; doc.setTextColor(17,17,17); doc.setFontSize(8.5); const nl=doc.splitTextToSize(A(m.note),R-L); doc.text(nl,L,ly); ly+=(nl.length-1)*10; doc.setFontSize(7.5); }
+  if(m.note){ ly+=12; doc.setTextColor(17,17,17); doc.setFontSize(8.5); const nl=doc.splitTextToSize(A(m.note),R-L-16); doc.text(nl,L,ly); ly+=(nl.length-1)*10; doc.setFontSize(7.5); }
   doc.setTextColor(136,136,136);
   doc.text(A(`SMB Virtual Staffing PH \u00b7 ${m.clientName} Invoice #${m.invNum}`),L,H-18);
   doc.text('Page 1 of 1',R,H-18,{align:'right'});
